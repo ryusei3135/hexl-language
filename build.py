@@ -2,10 +2,10 @@
 """指定ディレクトリ配下の C ソース (*.c) を再帰的に探索して gcc でコンパイルする。
 
 使い方の例:
-  python3 build_c.py src                       # 各 .c を build/ に .o としてコンパイル
-  python3 build_c.py src --link -o app         # 全部コンパイルして 1 つの実行ファイル app にリンク
-  python3 build_c.py src -I include -f "-Wall -Wextra -O2" -j 8
-  python3 build_c.py src --exclude build tests # 除外ディレクトリを指定
+  python3 build.py                                  # src 配下を build/ にコンパイル
+  python3 build.py src --link -o app                # 全部コンパイルして 1 つの実行ファイル app にリンク
+  python3 build.py src -I include -f "-Wall -Wextra -O2" -j 8
+  python3 build.py src --exclude build tests        # 除外ディレクトリを指定
 """
 import argparse
 import os
@@ -38,7 +38,8 @@ def compile_one(gcc: str, src: Path, root: Path, outdir: Path, flags: list[str])
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="ディレクトリ配下の C ファイルを一括コンパイル")
-    ap.add_argument("root", type=Path, help="探索するルートディレクトリ")
+    ap.add_argument("root", nargs="?", type=Path, default=Path("src"),
+                    help="探索するルートディレクトリ (既定: src)")
     ap.add_argument("-d", "--outdir", type=Path, default=Path("build"),
                     help="オブジェクトファイルの出力先 (既定: build)")
     ap.add_argument("-o", "--output", default="a.out",
@@ -68,7 +69,11 @@ def main() -> int:
         print(f"{root} 以下に .c ファイルが見つかりません")
         return 1
 
-    flags = shlex.split(args.flags) + [f"-I{i}" for i in args.includes]
+    include_dirs = list(args.includes)
+    project_includes = Path(__file__).resolve().parent / "includes"
+    if project_includes.is_dir() and str(project_includes) not in include_dirs:
+        include_dirs.insert(0, str(project_includes))
+    flags = shlex.split(args.flags) + [f"-I{i}" for i in include_dirs]
     outdir = args.outdir.resolve()
     print(f"{len(sources)} 個の .c ファイルを検出 (root={root})")
 

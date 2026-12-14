@@ -3,6 +3,9 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <stdlib.h>
+#include <string.h>
+
+#include <tkn.h>
 
 /* 文字種別（指定された順序） */
 enum CharType {
@@ -61,25 +64,16 @@ static inline enum CharType char_type(int c)
     return (enum CharType)table[(unsigned char)c];
 }
 
+/*
+ * 字句解析を行う。成功で 0、失敗で -1 を返す（失敗時はstderrに行・列つきで理由を出力）。
+ * 結果は lex_tkns() / lex_tkns_len() で取得できる。
+ * 再度 lexer() を呼ぶと前回の結果は自動的に破棄される。
+ */
+int lexer(const char* content, const size_t len);
 
+/* 解析結果のトークン列（lex_del() を呼ぶまで有効。lexer() が失敗してもそこまでの結果は読める） */
+const struct Tkn* lex_tkns(void);
+int lex_tkns_len(void);
 
-enum TknKind {
-    TK_StrRiteral,
-    TK_NumRiteral,
-    TK_LParen,
-    TK_RParen,
-    TK_Colon,
-    TK_LBrace,
-    TK_RBrace,
-    TK_Asterisk,
-
-    TK_RET,
-};
-
-struct Tkn {
-    enum TknKind kind;
-    char* val;
-};
-
-
-void lexer(const char* content, const size_t len);
+// 必ずこの関数を実行すること（成功・失敗どちらでも）
+void lex_del(void);
