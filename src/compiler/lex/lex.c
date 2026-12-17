@@ -55,7 +55,6 @@ void lex_del(void) {
     free(lex.tkns);
     free(lex.store_chr);
     memset(&lex, 0, sizeof(lex));
-    del_str_table();
 }
 
 const struct Tkn* lex_tkns(void) {
@@ -115,6 +114,7 @@ static int resolve_symbol_chr(const char chr, enum TknKind* out) {
         case '*': *out = TK_Asterisk; return 1;
         case '+': *out = TK_Plus;     return 1;
         case '=': *out = TK_Equal;    return 1;
+        case '/': *out = TK_Slash; return 1;
         default:  return 0;
     }
 }

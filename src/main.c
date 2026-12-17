@@ -18,6 +18,7 @@ static int run(const char* src, size_t len) {
         }
     }
     lex_del();
+    del_str_table();
     return rc;
 }
 
