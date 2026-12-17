@@ -2,7 +2,6 @@
 
 
 
-
 enum TknKind {
     TK_StrLiteral,
     TK_NumLiteral,
@@ -25,5 +24,5 @@ static const char *const TK_NAME[] = {
 
 struct Tkn {
     enum TknKind kind;
-    char* val;      /* Ident / NumLiteral / StrLiteral のみ（NUL終端）。他は NULL */
+    int val_idx;    /* str_table のインデックス。値がない場合は -1 */
 };

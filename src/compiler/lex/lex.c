@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include "common.h"
 #include "lex.h"
 
 
@@ -31,10 +32,11 @@ static int lex_init(void) {
     lex.tkns = (struct Tkn*)malloc(sizeof(struct Tkn) * LEX_STORE_VAL);
     lex.store_chr = (char*)malloc(sizeof(char) * LEX_STORE_VAL);
     if (lex.tkns == NULL || lex.store_chr == NULL) {
-        free(lex.tkns);
-        free(lex.store_chr);
-        lex.tkns = NULL;
-        lex.store_chr = NULL;
+        lex_del();
+        return -1;
+    }
+    if (init_str_table() != 0) {
+        lex_del();
         return -1;
     }
     lex.tkns_cap = LEX_STORE_VAL;
@@ -50,12 +52,10 @@ static int lex_init(void) {
 }
 
 void lex_del(void) {
-    for (int i = 0; i < lex.tkns_len; i++) {
-        free(lex.tkns[i].val);  /* val を持たないトークンは NULL なので free(NULL) で安全 */
-    }
     free(lex.tkns);
     free(lex.store_chr);
     memset(&lex, 0, sizeof(lex));
+    del_str_table();
 }
 
 const struct Tkn* lex_tkns(void) {
@@ -104,17 +104,6 @@ static int push_tkn(const struct Tkn tkn) {
     return 1;
 }
 
-// store_chr の中身を NUL終端の新しい文字列として複製する
-static char* dup_store(void) {
-    char* val = (char*)malloc(sizeof(char) * (lex.store_len + 1));
-    if (val == NULL) {
-        return NULL;
-    }
-    memcpy(val, lex.store_chr, lex.store_len);
-    val[lex.store_len] = '\0';
-    return val;
-}
-
 // 記号1文字をトークン種別に変換する。対応する記号がなければ 0 を返す
 static int resolve_symbol_chr(const char chr, enum TknKind* out) {
     switch (chr) {
@@ -129,54 +118,48 @@ static int resolve_symbol_chr(const char chr, enum TknKind* out) {
 }
 
 // 予約語なら対応するトークン種別を返す。そうでなければ TK_Ident
-static enum TknKind resolve_keyword(const char* word) {
-    if (strcmp(word, "return") == 0) {
+static enum TknKind resolve_keyword(const char* word, int len) {
+    if (len == 6 && memcmp(word, "return", 6) == 0) {
         return TK_RET;
     }
     return TK_Ident;
 }
 
-// store_chr に溜まった文字からトークンを作って tkns に追加し、store_chr を空にする
+// store_chr に溜まった文字を文字列テーブルに登録してトークンを作り、store_chr を空にする
 // 成功で0、失敗で-1
 static int make_tkn(void) {
     struct Tkn tkn;
-    tkn.val = NULL;
+    tkn.val_idx = -1;
 
     if (lex.lex_flags == LF_MakeStrLiteral) {
         tkn.kind = TK_StrLiteral;
-        tkn.val = dup_store();
+        tkn.val_idx = push_str_table(lex.store_chr, lex.store_len);
         lex.lex_flags = LF_NONE;
+        if (tkn.val_idx < 0) {
+            return lex_error("out of memory");
+        }
     } else {
         switch (lex.last_chr_kind) {
             case CT_ALPHA:
-                tkn.val = dup_store();
-                if (tkn.val == NULL) {
-                    return lex_error("out of memory");
-                }
-                tkn.kind = resolve_keyword(tkn.val);
-                if (tkn.kind != TK_Ident) {
-                    free(tkn.val);   /* 予約語は値を持たない */
-                    tkn.val = NULL;
+                tkn.kind = resolve_keyword(lex.store_chr, lex.store_len);
+                if (tkn.kind == TK_Ident) {
+                    tkn.val_idx = push_str_table(lex.store_chr, lex.store_len);
                 }
                 break;
             case CT_NUMBER:
                 tkn.kind = TK_NumLiteral;
-                tkn.val = dup_store();
+                tkn.val_idx = push_str_table(lex.store_chr, lex.store_len);
                 break;
             default:
                 /* 記号は1文字ずつ lexer() 側で作るので、ここには来ない */
                 return lex_error("internal error: unexpected token kind");
         }
-        if (tkn.val == NULL && tkn.kind != TK_RET) {
+        if (tkn.kind != TK_RET && tkn.val_idx < 0) {
             return lex_error("out of memory");
         }
     }
-    if (tkn.kind == TK_StrLiteral && tkn.val == NULL) {
-        return lex_error("out of memory");
-    }
 
     if (!push_tkn(tkn)) {
-        free(tkn.val);
         return lex_error("out of memory");
     }
     lex.store_len = 0;
@@ -275,7 +258,7 @@ int lexer(const char* content, const size_t len) {
                     break;
                 }
                 struct Tkn tkn;
-                tkn.val = NULL;
+                tkn.val_idx = -1;
                 if (!resolve_symbol_chr(current_chr, &tkn.kind)) {
                     return lex_error("unexpected symbol");
                 }
