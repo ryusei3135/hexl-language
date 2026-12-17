@@ -113,13 +113,16 @@ static int resolve_symbol_chr(const char chr, enum TknKind* out) {
         case '}': *out = TK_RBrace;   return 1;
         case ':': *out = TK_Colon;    return 1;
         case '*': *out = TK_Asterisk; return 1;
+        case '+': *out = TK_Plus;     return 1;
+        case '=': *out = TK_Equal;    return 1;
         default:  return 0;
     }
 }
 
 // 予約語なら対応するトークン種別を返す。そうでなければ TK_Ident
 static enum TknKind resolve_keyword(const char* word, int len) {
-    if (len == 6 && memcmp(word, "return", 6) == 0) {
+    if ((len == 3 && memcmp(word, "ret", 3) == 0) ||
+        (len == 6 && memcmp(word, "return", 6) == 0)) {
         return TK_RET;
     }
     return TK_Ident;

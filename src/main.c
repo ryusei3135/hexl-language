@@ -1,22 +1,80 @@
 #include <stdio.h>
-#include <string.h>
+#include <stdint.h>
+#include <stdlib.h>
 
 #include "common.h"
 #include "compiler/lex/lex.h"
 
-static int run(const char* src) {
-    int rc = lexer(src, strlen(src));
+
+static int run(const char* src, size_t len) {
+    int rc = lexer(src, len);
     const struct Tkn* t = lex_tkns();
     for (int i = 0; i < lex_tkns_len(); i++) {
         if (t[i].val_idx >= 0) {
             printf("%-10s \"%s\"\n", TK_NAME[t[i].kind], str_table_get(t[i].val_idx));
         }
-        else          printf("%s\n", TK_NAME[t[i].kind]);
+        else {
+            printf("%s\n", TK_NAME[t[i].kind]);
+        }
     }
     lex_del();
     return rc;
 }
 
-int main() {
-    //
+int main(void) {
+    FILE* file = fopen("test.hexl", "rb");
+    if (file == NULL) {
+        perror("test.hexl");
+        return 1;
+    }
+
+    if (fseek(file, 0, SEEK_END) != 0) {
+        perror("test.hexl");
+        fclose(file);
+        return 1;
+    }
+    long file_size = ftell(file);
+    if (file_size < 0) {
+        perror("test.hexl");
+        fclose(file);
+        return 1;
+    }
+    if ((uintmax_t)file_size >= (uintmax_t)SIZE_MAX) {
+        fprintf(stderr, "test.hexl: file is too large\n");
+        fclose(file);
+        return 1;
+    }
+    if (fseek(file, 0, SEEK_SET) != 0) {
+        perror("test.hexl");
+        fclose(file);
+        return 1;
+    }
+
+    size_t len = (size_t)file_size;
+    char* src = (char*)malloc(len + 1);
+    if (src == NULL) {
+        fprintf(stderr, "test.hexl: out of memory\n");
+        fclose(file);
+        return 1;
+    }
+    if (fread(src, 1, len, file) != len) {
+        if (ferror(file)) {
+            perror("test.hexl");
+        } else {
+            fprintf(stderr, "test.hexl: unexpected end of file\n");
+        }
+        free(src);
+        fclose(file);
+        return 1;
+    }
+    if (fclose(file) != 0) {
+        perror("test.hexl");
+        free(src);
+        return 1;
+    }
+
+    src[len] = '\0';
+    int rc = run(src, len);
+    free(src);
+    return rc == 0 ? 0 : 1;
 }
