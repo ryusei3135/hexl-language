@@ -28,15 +28,19 @@ void del_parser(struct Parser* self) {
 
 
 void parser(struct Parser* self) {
-    do {
+    for(;;) {
         const struct Tkn* now_tkn = current_tkn(self);
+
+        if (now_tkn == NULL)
+            return;
 
         switch (now_tkn->kind) {
             case TK_Ident:
+                advance_tkn(self);
                 parse_def_syntax(self, now_tkn->val_idx);
                 break;
             default:
                 LOG_ERR("このトークンは使えません %s", TK_NAME[now_tkn->kind]);
         }
-    } while (1);
+    }
 }

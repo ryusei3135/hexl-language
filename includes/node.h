@@ -18,6 +18,7 @@ enum NodeKind: char {
     // 変数
     Var,
     DefVar,
+    DefAllVar,
     Param,
     ParamBranch,
     NullParam,

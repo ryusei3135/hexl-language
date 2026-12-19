@@ -17,10 +17,9 @@ static NodeIdx parse_func_param_syntax(struct Parser* self) {
     int last = 0;
     int left = 0;
 
-    do {
+    for(;;) {
         const struct Tkn* t = current_tkn(self);
         TryNull(t);
-
         switch (t->kind) {
             case TK_Ident:
                 // 引数の名前のidxはからである必要がある
@@ -57,6 +56,7 @@ static NodeIdx parse_func_param_syntax(struct Parser* self) {
                 }
                 last = push_nodes(&self->nodes, ParamBranch, left, last);
                 left = 0;
+                advance_tkn(self);
                 break;
             case TK_RParen:
                 advance_tkn(self);
@@ -74,13 +74,14 @@ static NodeIdx parse_func_param_syntax(struct Parser* self) {
                 LOG_ERR("式として使えないトークンです %s", TK_NAME[t->kind]);
                 exit(1);
         }
-    } while (1);
+    }
 }
 
 // 呼び出し元では、必ずトークンが TK_Identでなければいけない
 // 引数`def_name_idx`は定義の名前 
 int parse_def_syntax(struct Parser* self, const int def_name_idx) {
     if (GET_TKN_KIND(self) != TK_Colon) {
+        LOG_ERR("：がありません");
         return PE_DefSynColonNotFound;
     }
     self->idx++;
@@ -90,7 +91,9 @@ int parse_def_syntax(struct Parser* self, const int def_name_idx) {
             parse_scope_expr(self);
             break;
         case TK_LParen:
+            advance_tkn(self);
             parse_func_param_syntax(self);
+            parse_scope_expr(self);
             break;
         case TK_Ident:
             NodeIdx ty_idx = parse_ty_node(self);
@@ -103,5 +106,5 @@ int parse_def_syntax(struct Parser* self, const int def_name_idx) {
             exit(1);
     }
 
-    return PE_NOT_ERR;
+    return 0;
 }

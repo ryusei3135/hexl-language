@@ -31,6 +31,31 @@ int parse_scope_expr(struct Parser* self) {
                     return -1;
                 }
                 break;
+            case TK_Ident:
+                const NodeIdx name_idx = token->val_idx;
+                const struct Tkn* tkn = next_tkn(self);
+                switch (tkn->kind) {
+                    case TK_Colon:
+                        advance_tkn(self);
+                        NodeIdx ty_idx = parse_ty_node(self);
+                        if (current_tkn(self)->kind != TK_Equal) {
+                            LOG_ERR("JJJ");
+                            exit(1);
+                        }
+                        advance_tkn(self);
+                        NodeIdx val_idx = parse_expr_add(self);
+                        int def_idx = push_nodes(&self->nodes, DefVar, name_idx, ty_idx);
+                        int result = push_nodes(&self->nodes, DefAllVar, def_idx, val_idx);
+
+                        if (push_scopes(&self->scopes, (NodeIdx)result) == -1) {
+                            return -1;
+                        }
+                        break;
+                    default:
+                        LOG_ERR("kkk");
+                        exit(1);
+                }
+                break;
             case TK_RBrace:
                 advance_tkn(self);
                 const int scope_len = self->scopes.len - scope_start;
@@ -39,7 +64,7 @@ int parse_scope_expr(struct Parser* self) {
                 if (scope_node == -1) {
                     return -1;
                 }
-                return PE_NOT_ERR;
+                return scope_node;
             default:
                 LOG_ERR("対応していないトークン %s", TK_NAME[token->kind]);
                 return -1;
