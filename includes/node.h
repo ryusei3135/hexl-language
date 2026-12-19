@@ -1,0 +1,33 @@
+#pragma once
+
+#include "parse.h"
+
+
+#define INIT_MALLOC_MEM_LEN (16)
+
+
+enum NodeKind: char {
+    NumLiteral,
+    Add,
+    Sub,
+    Mul,
+    Div,
+
+    Var,
+    Param,
+};
+
+struct Nodes {
+    // astのノード本体
+    enum NodeKind* kind;
+    NodeIdx left;
+    NodeIdx right;
+    // ノードの長さとメモリの長さ
+    int node_len;
+    int node_cap;
+};
+
+// 初期化する関数
+int init_nodes(struct Nodes* self);
+// メモリを解放する関数
+void del_nodes(struct Nodes* self);

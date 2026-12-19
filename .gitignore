@@ -2,3 +2,5 @@
 test.hexl
 .idea
 build
+app
+*.exe

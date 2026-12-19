@@ -1,25 +1,36 @@
-#include <stdio.h>
-#include <stdint.h>
-#include <stdlib.h>
+
 
 #include "common.h"
+#include "parse.h"
 #include "compiler/lex/lex.h"
 
 
 static int run(const char* src, size_t len) {
-    int rc = lexer(src, len);
-    const struct Tkn* t = lex_tkns();
-    for (int i = 0; i < lex_tkns_len(); i++) {
-        if (t[i].val_idx >= 0) {
-            printf("%-10s \"%s\"\n", TK_NAME[t[i].kind], str_table_get(t[i].val_idx));
-        }
-        else {
-            printf("%s\n", TK_NAME[t[i].kind]);
-        }
+    if (lexer(src, len) == -1) {
+        return -1;
     }
+    const struct Tkn* t = lex_tkns();
+
+    struct Parser parser_data;
+    if (init_parser(&parser, t, lex_tkns_len()) == -1) {
+        lex_del();
+        del_str_table();
+        return -1;
+    }
+
+    parser(&parser_data);
+    // for (int i = 0; i < lex_tkns_len(); i++) {
+    //     if (t[i].val_idx >= 0) {
+    //         printf("%-10s \"%s\"\n", TK_NAME[t[i].kind], str_table_get(t[i].val_idx));
+    //     }
+    //     else {
+    //         printf("%s\n", TK_NAME[t[i].kind]);
+    //     }
+    // }
     lex_del();
     del_str_table();
-    return rc;
+    del_parser(&parser_data);
+    return 0;
 }
 
 int main(void) {
