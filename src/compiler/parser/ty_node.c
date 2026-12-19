@@ -4,6 +4,7 @@
 // 呼び出し元では必ず`:`が来ている前提で、`current_tkn`からは
 // identが来る前提の関数
 // 変数や引数などの型のノードを作る関数
+// 呼び出し元では、current_tknを実行したときは`=`やほかのトークンになっている
 NodeIdx parse_ty_node(struct Parser* self) {
     // 型についている契約の情報を処理するマクロ
     #define CONTR_OR_OWNER(k)\
@@ -20,6 +21,7 @@ NodeIdx parse_ty_node(struct Parser* self) {
                 LOG_ERR("identじゃない");\
                 exit(1);\
             }\
+            advance_tkn(&self->nodes);\
             return push_nodes(&self->nodes, (k), base_ty_idx, __t->val_idx);\
         } while(0);
 

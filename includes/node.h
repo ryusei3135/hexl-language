@@ -16,6 +16,8 @@ enum NodeKind: char {
     // 変数
     Var,
     Param,
+    ParamBranch,
+    NullParam,
     // 構文
     Return,
     // 型
