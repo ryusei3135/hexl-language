@@ -17,10 +17,11 @@ NodeIdx parse_expr_add(struct Parser* self) {
         return UINT_MAX;
     }
 
-    while (self->idx < self->tkns_len &&
-           (GET_TKN_KIND(self) == TK_Plus || GET_TKN_KIND(self) == TK_Minus)) {
-        enum TknKind op = GET_TKN_KIND(self);
-        self->idx++;
+    const struct Tkn* token = current_tkn(self);
+    while (token != NULL &&
+           (token->kind == TK_Plus || token->kind == TK_Minus)) {
+        enum TknKind op = token->kind;
+        next_tkn(self);
         NodeIdx right = parse_expr_mul(self);
         if (right == UINT_MAX) {
             return UINT_MAX;
@@ -31,6 +32,7 @@ NodeIdx parse_expr_add(struct Parser* self) {
         if (left == UINT_MAX) {
             return UINT_MAX;
         }
+        token = current_tkn(self);
     }
     return left;
 }
@@ -41,10 +43,11 @@ static NodeIdx parse_expr_mul(struct Parser* self) {
         return UINT_MAX;
     }
 
-    while (self->idx < self->tkns_len &&
-           (GET_TKN_KIND(self) == TK_Asterisk || GET_TKN_KIND(self) == TK_Slash)) {
-        enum TknKind op = GET_TKN_KIND(self);
-        self->idx++;
+    const struct Tkn* token = current_tkn(self);
+    while (token != NULL &&
+           (token->kind == TK_Asterisk || token->kind == TK_Slash)) {
+        enum TknKind op = token->kind;
+        next_tkn(self);
         NodeIdx right = parse_expr_val(self);
         if (right == UINT_MAX) {
             return UINT_MAX;
@@ -55,20 +58,22 @@ static NodeIdx parse_expr_mul(struct Parser* self) {
         if (left == UINT_MAX) {
             return UINT_MAX;
         }
+        token = current_tkn(self);
     }
     return left;
 }
 
 static NodeIdx parse_expr_val(struct Parser* self) {
-    if (self->idx >= self->tkns_len) {
+    const struct Tkn* token = current_tkn(self);
+    if (token == NULL) {
         LOG_ERR("式がありません");
         return UINT_MAX;
     }
 
-    switch (GET_TKN_KIND(self)) {
+    switch (token->kind) {
         case TK_Ident: {
-            const int val_idx = self->tkns[self->idx].val_idx;
-            self->idx++;
+            const int val_idx = token->val_idx;
+            next_tkn(self);
             if (val_idx < 0) {
                 LOG_ERR("識別子の値がありません");
                 return UINT_MAX;
@@ -77,8 +82,8 @@ static NodeIdx parse_expr_val(struct Parser* self) {
             return node == (NodeIdx)UINT_MAX ? UINT_MAX : node;
         }
         case TK_NumLiteral: {
-            const int val_idx = self->tkns[self->idx].val_idx;
-            self->idx++;
+            const int val_idx = token->val_idx;
+            next_tkn(self);
             if (val_idx < 0) {
                 LOG_ERR("数値リテラルの値がありません");
                 return UINT_MAX;
@@ -87,20 +92,21 @@ static NodeIdx parse_expr_val(struct Parser* self) {
             return node == (NodeIdx)UINT_MAX ? UINT_MAX : node;
         }
         case TK_LParen: {
-            self->idx++;
+            next_tkn(self);
             NodeIdx expr = parse_expr_add(self);
             if (expr == UINT_MAX) {
                 return UINT_MAX;
             }
-            if (self->idx >= self->tkns_len || GET_TKN_KIND(self) != TK_RParen) {
+            token = current_tkn(self);
+            if (token == NULL || token->kind != TK_RParen) {
                 LOG_ERR(")がありません");
                 return UINT_MAX;
             }
-            self->idx++;
+            next_tkn(self);
             return expr;
         }
         default:
-            LOG_ERR("式として使えないトークンです %s", TK_NAME[GET_TKN_KIND(self)]);
+            LOG_ERR("式として使えないトークンです %s", TK_NAME[token->kind]);
             return UINT_MAX;
     }
 }
