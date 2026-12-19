@@ -5,6 +5,7 @@
 
 #include "parse.h"
 #include "tkn.h"
+#include "expr/expr.h"
 
 
 // 呼び出し元では、必ずトークンが TK_Identでなければいけない
@@ -17,9 +18,13 @@ enum ParserErrs parse_def_syntax(struct Parser* self, const int def_name_idx) {
 
     switch (GET_TKN_KIND(self)) {
         case TK_LBrace:
-            //
+            parse_scope_expr(self);
         case TK_LParen:
             //
+        case TK_Ident:
+            parse_ty_node(self);
+        default:
+            LOG_ERR("対応していないトークン");
     }
 
     return PE_NOT_ERR;

@@ -25,10 +25,25 @@ struct Parser {
 // Parserから現在のidxのトークンの種類を取得するマクロ
 #define GET_TKN_KIND(self) ((self)->tkns[(self)->idx].kind)
 
+// Tknが入ってくる想定、nullならpanic
+#define TryNull(result)\
+    if ((result) == NULL) {\
+        LOG_ERR("tkn EOF");\
+        exit(1);\
+    }
+
 // tkn_mnger.c
 const struct Tkn* next_tkn(struct Parser* self);
 const struct Tkn* current_tkn(struct Parser* self);
+// ただトークンを進めるだけの関数
+int advance_tkn(struct Parser* self);
 
+// ty_node.c
+
+// 呼び出し元では必ず`:`が来ている前提で、`current_tkn`からは
+// identが来る前提の関数
+// 変数や引数などの型のノードを作る関数
+NodeIdx parse_ty_node(struct Parser* self);
 
 enum ParserErrs parse_def_syntax(struct Parser* self, const int def_name_idx);
 

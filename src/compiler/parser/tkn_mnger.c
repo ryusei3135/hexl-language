@@ -19,3 +19,12 @@ const struct Tkn* current_tkn(struct Parser* self) {
     }
     return &self->tkns[self->idx];
 }
+
+// ただトークンを進めるだけの関数
+int advance_tkn(struct Parser* self) {
+    self->idx++;
+    if (self->idx >= self->tkns_len) {
+        return -1;
+    }
+    return 0;
+}

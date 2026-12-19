@@ -31,7 +31,7 @@ void del_nodes(struct Nodes* self) {
 // ノードを追加する関数
 int push_nodes(struct Nodes* n, const enum NodeKind k, NodeIdx l, NodeIdx r) {
     if (n->node_len == n->node_cap) {
-        if (n->node_cap > INT_MAX - INIT_MALLOC_MEM_LEN) {
+        if (n->node_cap > INT32_MAX - INIT_MALLOC_MEM_LEN) {
             return -1;
         }
 

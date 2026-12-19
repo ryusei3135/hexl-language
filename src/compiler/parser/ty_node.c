@@ -1,0 +1,65 @@
+#include "parse.h"
+
+
+// 呼び出し元では必ず`:`が来ている前提で、`current_tkn`からは
+// identが来る前提の関数
+// 変数や引数などの型のノードを作る関数
+NodeIdx parse_ty_node(struct Parser* self) {
+    // 型についている契約の情報を処理するマクロ
+    #define CONTR_OR_OWNER(k)\
+        do {\
+            const struct Tkn* __t = next_tkn(self);\
+            TryNull(__t);\
+            if (__t->kind != TK_Equal) {\
+                LOG_ERR("owner,contrの次には必ず `=`がないといけません -> %s", TK_NAME[__t->kind]);\
+                exit(1);\
+            }\
+            const struct Tkn* _t = next_tkn(self);\
+            TryNull(_t);\
+            if (__t->kind != TK_Ident) {\
+                LOG_ERR("identじゃない");\
+                exit(1);\
+            }\
+            return push_nodes(&self->nodes, (k), base_ty_idx, __t->val_idx);\
+        } while(0);
+
+    const struct Tkn* now_tkn = current_tkn(self);
+    int ty_name_idx = -1;
+    
+    // 型の名前を取得 `ident`出ないならコンパイルエラー
+    switch (now_tkn->kind) {
+        case TK_Ident:
+            ty_name_idx = now_tkn->val_idx;
+            break;
+        default:
+            LOG_ERR("このトークンは型のノードに使えません %s", TK_NAME[now_tkn->kind]);
+            exit(1);
+    }
+
+    const int base_ty_idx = push_nodes(&self->nodes, TyName, ty_name_idx, 0);
+    struct {
+        int ptr_count;
+    } ty_info;
+
+    do {
+        const struct Tkn* t = next_tkn(self);
+
+        switch (t->kind) {
+            case TK_Asterisk:
+                ty_info.ptr_count++;
+                break;
+            case TK_CONTR:
+                CONTR_OR_OWNER(ContrTy);
+            case TK_OWNER:
+                CONTR_OR_OWNER(OwnerTy);
+            default:
+                // ポインタのカウントがあるので、ポインタの型を生成
+                if (ty_info.ptr_count) {
+                    return push_nodes(&self->nodes, Ptr, base_ty_idx, ty_info.ptr_count);
+                }
+                return base_ty_idx;
+        }
+    } while (1);
+
+    #undef CONTR_OR_OWNER
+}

@@ -13,8 +13,18 @@ enum NodeKind: char {
     Mul,
     Div,
 
+    // 変数
     Var,
     Param,
+    // 構文
+    Return,
+    // 型
+    TyName,
+    Ptr,
+    // left= base ty
+    // right= name idx
+    ContrTy,
+    OwnerTy,
 };
 
 struct Nodes {
