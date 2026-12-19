@@ -11,49 +11,75 @@
 // この関数を呼ぶときは必ずidentから始まることが前提
 // 関数の引数の定義を処理する関数
 // 関数が終わるときは、呼び出し元で`{`がcurrent_tknで取得できる
+// 呼び出し元では、current_tknを使うことを想定
 static NodeIdx parse_func_param_syntax(struct Parser* self) {
     int param_name_idx = -1;
+    int last = 0;
     int left = 0;
 
     do {
-        const struct Tkn* t = current_tkn(&self->nodes);
+        const struct Tkn* t = current_tkn(self);
         TryNull(t);
 
         switch (t->kind) {
             case TK_Ident:
+                // 引数の名前のidxはからである必要がある
                 if (param_name_idx != -1) {
                     LOG_ERR("Identの次にIdentは 引数では来ません");
                     exit(1);
                 } else {
                     param_name_idx = t->val_idx;
-                    advance_tkn(&self->nodes);
+                    advance_tkn(self);
                 }
                 break;
             case TK_Colon:
+                // 引数の定義の名前のidxがすでになければいけない
                 if (param_name_idx == -1) {
                     LOG_ERR("引数の名前がありません");
                     exit(1);
                 } else {
-                    advance_tkn(&self->nodes);
+                    // `parse_ty_node`はIdentから始まるため、一つ進める
+                    advance_tkn(self);
                     const NodeIdx ty_idx = parse_ty_node(self);
                     left = push_nodes(&self->nodes, Param, param_name_idx, ty_idx);
                     param_name_idx = -1;
                 }
                 break;
             case TK_Comma:
-                //
-            case TK_RParen:
-                advance_tkn(&self->nodes);
-                if (param_name_idx == -1 && left == 0) 
-                    return push_nodes(&self->nodes, NullParam, 0, 0);
+                // leftは正しい構文の場合、必ず0にはならない、`TK_Colon`ではすでに、1以上になっている
+                if (left == 0) {
+                    LOG_ERR(",が無効な位置にあります");
+                    exit(1);
+                }
+                // 第一引数の場合はrightにnull引数を
+                if (last == 0) {
+                    last = push_nodes(&self->nodes, NullParam, 0, 0);
+                }
+                last = push_nodes(&self->nodes, ParamBranch, left, last);
+                left = 0;
                 break;
+            case TK_RParen:
+                advance_tkn(self);
+                // 引数が一つもないならnull引数を作成し、終了
+                if (param_name_idx == -1 && last == 0) 
+                    return push_nodes(&self->nodes, NullParam, 0, 0);
+                // 引数がある場合の処理
+                else if (param_name_idx == -1 && last != 0)
+                    return left;
+                else {
+                    LOG_ERR("Jj");
+                    exit(1);
+                }
+            default:
+                LOG_ERR("式として使えないトークンです %s", TK_NAME[t->kind]);
+                exit(1);
         }
     } while (1);
 }
 
 // 呼び出し元では、必ずトークンが TK_Identでなければいけない
 // 引数`def_name_idx`は定義の名前 
-enum ParserErrs parse_def_syntax(struct Parser* self, const int def_name_idx) {
+int parse_def_syntax(struct Parser* self, const int def_name_idx) {
     if (GET_TKN_KIND(self) != TK_Colon) {
         return PE_DefSynColonNotFound;
     }
@@ -62,12 +88,19 @@ enum ParserErrs parse_def_syntax(struct Parser* self, const int def_name_idx) {
     switch (GET_TKN_KIND(self)) {
         case TK_LBrace:
             parse_scope_expr(self);
+            break;
         case TK_LParen:
-            //
+            parse_func_param_syntax(self);
+            break;
         case TK_Ident:
-            parse_ty_node(self);
+            NodeIdx ty_idx = parse_ty_node(self);
+            int def_idx = push_nodes(&self->nodes, DefVar, def_name_idx, ty_idx);
+            // メモリのエラーのため、-1を返す
+            if (def_idx == -1) return -1;
+            break;
         default:
             LOG_ERR("対応していないトークン");
+            exit(1);
     }
 
     return PE_NOT_ERR;

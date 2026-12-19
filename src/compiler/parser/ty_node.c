@@ -21,7 +21,7 @@ NodeIdx parse_ty_node(struct Parser* self) {
                 LOG_ERR("identじゃない");\
                 exit(1);\
             }\
-            advance_tkn(&self->nodes);\
+            advance_tkn(self);\
             return push_nodes(&self->nodes, (k), base_ty_idx, __t->val_idx);\
         } while(0);
 

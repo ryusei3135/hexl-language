@@ -4,12 +4,12 @@
 #include "tkn.h"
 #include "node.h"
 
-enum ParserErrs {
-    PE_DefSynColonNotFound,
-
-    PE_NotFoundLBraceScopeStart,
+enum ParserErrs: int {
     // これを返した場合、エラーがなかった
-    PE_NOT_ERR,
+    PE_NOT_ERR = 0,
+    PE_DefSynColonNotFound = -1,
+
+    PE_NotFoundLBraceScopeStart = -2,
 };
 
 
@@ -20,6 +20,7 @@ struct Parser {
     size_t idx;
 
     struct Nodes nodes;
+    struct Scopes* scopes;
 };
 
 // Parserから現在のidxのトークンの種類を取得するマクロ
@@ -45,7 +46,7 @@ int advance_tkn(struct Parser* self);
 // 変数や引数などの型のノードを作る関数
 NodeIdx parse_ty_node(struct Parser* self);
 
-enum ParserErrs parse_def_syntax(struct Parser* self, const int def_name_idx);
+int parse_def_syntax(struct Parser* self, const int def_name_idx);
 
 int init_parser(struct Parser* self, const struct Tkn* tkns, const size_t tkns_len);
 void del_parser(struct Parser* self);

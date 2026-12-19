@@ -13,8 +13,11 @@ enum NodeKind: char {
     Mul,
     Div,
 
+    ScopeNode,
+
     // 変数
     Var,
+    DefVar,
     Param,
     ParamBranch,
     NullParam,
@@ -39,6 +42,19 @@ struct Nodes {
     int node_cap;
 };
 
+struct Scopes {
+    NodeIdx* idxs;
+    int len;
+    int cap;
+};
+
+// scope
+int init_scopes(struct Scopes* self);
+void del_scopes(struct Scopes* self);
+// ノードを追加する関数
+int push_scopes(struct Scopes* n, const NodeIdx new_idx);
+
+// nodes
 // 初期化する関数
 int init_nodes(struct Nodes* self);
 // メモリを解放する関数
