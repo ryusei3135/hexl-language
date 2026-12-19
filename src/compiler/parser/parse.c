@@ -11,15 +11,19 @@ int init_parser(struct Parser* self, const struct Tkn* tkns, const size_t tkns_l
     self->tkns_len = tkns_len;
 
     self->idx = 0;
-    if (init_scopes(&self->nodes) == -1)return -1;
-    return init_nodes(&self->nodes);
+    if (init_scopes(&self->scopes) == -1) {
+        return -1;
+    }
+    if (init_nodes(&self->nodes) == -1) {
+        return -1;
+    }
+    return 0;
 }
 
 void del_parser(struct Parser* self) {
     self->tkns_len = 0;
     self->idx = 0;
     del_nodes(&self->nodes);
-    del_scopes(&self->scopes);
 }
 
 

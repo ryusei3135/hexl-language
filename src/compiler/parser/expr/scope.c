@@ -3,28 +3,46 @@
 
 
 int parse_scope_expr(struct Parser* self) {
-    if (GET_TKN_KIND(self) != TK_LBrace) {
+    const struct Tkn* token = current_tkn(self);
+    if (token == NULL || token->kind != TK_LBrace) {
         LOG_ERR("{がない");
         return PE_NotFoundLBraceScopeStart;
     }
-    struct Scopes scope;
 
-    do {
-        const struct Tkn* now_tkn = next_tkn(self);
-        NodeIdx idx;
-        advance_tkn(self);
+    advance_tkn(self);
+    const int scope_start = self->scopes.len;
 
-        switch (now_tkn->kind) {
+    for (;;) {
+        token = current_tkn(self);
+        TryNull(token);
+
+        switch (token->kind) {
             case TK_RET:
-                idx = parse_expr_add(self);
-                int result = push_nodes(&self->nodes, Return, idx, 0);
-                if (result == -1) return -1;
-                idx = (NodeIdx)result;
+                advance_tkn(self);
+                NodeIdx expr_idx = parse_expr_add(self);
+                if (expr_idx == UINT32_MAX) {
+                    return -1;
+                }
+                int result = push_nodes(&self->nodes, Return, expr_idx, 0);
+                if (result == -1) {
+                    return -1;
+                }
+                if (push_scopes(&self->scopes, (NodeIdx)result) == -1) {
+                    return -1;
+                }
                 break;
             case TK_RBrace:
-                // スコープが終了した
+                advance_tkn(self);
+                const int scope_len = self->scopes.len - scope_start;
+                int scope_node = push_nodes(
+                    &self->nodes, ScopeNode, (NodeIdx)scope_start, (NodeIdx)scope_len);
+                if (scope_node == -1) {
+                    return -1;
+                }
+                return PE_NOT_ERR;
             default:
-                LOG_ERR("対応していないトークン %s", TK_NAME[now_tkn->kind]);
+                LOG_ERR("対応していないトークン %s", TK_NAME[token->kind]);
+                return -1;
         }
-    } while(1);
+    }
 }

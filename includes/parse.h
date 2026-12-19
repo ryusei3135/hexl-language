@@ -20,7 +20,7 @@ struct Parser {
     size_t idx;
 
     struct Nodes nodes;
-    struct Scopes* scopes;
+    struct Scopes scopes;
 };
 
 // Parserから現在のidxのトークンの種類を取得するマクロ

@@ -1,13 +1,17 @@
 #include "node.h"
 #include "common.h"
+#include <limits.h>
 
 
 
 // scope
 int init_scopes(struct Scopes* self) {
+    if (self == NULL) {
+        return -1;
+    }
+    del_scopes(self);
     self->idxs = (NodeIdx*)malloc(sizeof(NodeIdx) * INIT_MALLOC_MEM_LEN);
     if (self->idxs == NULL) {
-        free(self->idxs);
         return -1;
     }
 
@@ -18,22 +22,26 @@ int init_scopes(struct Scopes* self) {
 }
 
 void del_scopes(struct Scopes* self) {
+    if (self == NULL) {
+        return;
+    }
     free(self->idxs);
-
-    self->cap = 0;
-    self->len = 0;
+    memset(self, 0, sizeof(*self));
 }
 
 // ノードを追加する関数
 int push_scopes(struct Scopes* n, const NodeIdx new_idx) {
+    if (n == NULL || n->idxs == NULL) {
+        return -1;
+    }
     if (n->len == n->cap) {
-        if (n->cap > UINT32_MAX - INIT_MALLOC_MEM_LEN) {
+        if (n->cap > INT_MAX - INIT_MALLOC_MEM_LEN) {
             return -1;
         }
 
         int new_cap = n->cap + INIT_MALLOC_MEM_LEN;
-        NodeIdx* idxs = (enum NodeKind*)realloc(
-            n->idxs, sizeof(enum NodeKind) * (size_t)new_cap);
+        NodeIdx* idxs = (NodeIdx*)realloc(
+            n->idxs, sizeof(NodeIdx) * (size_t)new_cap);
         if (idxs == NULL) {
             return -1;
         }
@@ -46,6 +54,13 @@ int push_scopes(struct Scopes* n, const NodeIdx new_idx) {
     n->idxs[idx] = new_idx;
     n->len++;
     return idx;
+}
+
+NodeIdx scopes_get(const struct Scopes* self, int idx) {
+    if (self == NULL || idx < 0 || idx >= self->len) {
+        return UINT32_MAX;
+    }
+    return self->idxs[idx];
 }
 
 // nodes

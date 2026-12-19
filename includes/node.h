@@ -53,6 +53,7 @@ int init_scopes(struct Scopes* self);
 void del_scopes(struct Scopes* self);
 // ノードを追加する関数
 int push_scopes(struct Scopes* n, const NodeIdx new_idx);
+NodeIdx scopes_get(const struct Scopes* self, int idx);
 
 // nodes
 // 初期化する関数
