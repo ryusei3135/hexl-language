@@ -164,7 +164,8 @@ static int make_tkn(void) {
                 /* 記号は1文字ずつ lexer() 側で作るので、ここには来ない */
                 return lex_error("internal error: unexpected token kind");
         }
-        if (tkn.kind != TK_RET && tkn.val_idx < 0) {
+        if ((tkn.kind == TK_Ident || tkn.kind == TK_NumLiteral) &&
+            tkn.val_idx < 0) {
             return lex_error("out of memory");
         }
     }

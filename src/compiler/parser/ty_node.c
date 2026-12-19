@@ -17,12 +17,12 @@ NodeIdx parse_ty_node(struct Parser* self) {
             }\
             const struct Tkn* _t = next_tkn(self);\
             TryNull(_t);\
-            if (__t->kind != TK_Ident) {\
-                LOG_ERR("identじゃない");\
+            if (_t->kind != TK_Ident) {\
+                LOG_ERR("identじゃない %s", TK_NAME[_t->kind]);\
                 exit(1);\
             }\
             advance_tkn(self);\
-            return push_nodes(&self->nodes, (k), base_ty_idx, __t->val_idx);\
+            return push_nodes(&self->nodes, (k), base_ty_idx, _t->val_idx);\
         } while(0);
 
     const struct Tkn* now_tkn = current_tkn(self);
