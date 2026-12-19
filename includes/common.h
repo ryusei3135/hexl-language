@@ -21,6 +21,12 @@ struct StrTable {
 
 extern struct StrTable str_table;
 
+
+typedef unsigned int NodeIdx;
+
+#define LOG_ERR(fmt, ...) \
+    fprintf(stderr, "[%s:%d (%s)] " fmt "\n", __FILE__, __LINE__, __func__, ##__VA_ARGS__)
+
 int init_str_table(void);
 void del_str_table(void);
 int push_str_table(const char* val, int len);

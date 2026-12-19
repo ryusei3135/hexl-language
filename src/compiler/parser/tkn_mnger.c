@@ -1,0 +1,21 @@
+/*
+*  トークンを進める、取得するなどの処理を提供する関数のファイル
+*/
+
+#include "parse.h"
+
+
+const struct Tkn* next_tkn(struct Parser* self) {
+    self->idx++;
+    if (self->idx >= self->tkns_len) {
+        return NULL;
+    }
+    return &self->tkns[self->idx];
+}
+
+const struct Tkn* current_tkn(struct Parser* self) {
+    if (self->idx >= self->tkns_len) {
+        return NULL;
+    }
+    return &self->tkns[self->idx];
+}

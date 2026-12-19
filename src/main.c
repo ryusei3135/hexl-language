@@ -12,7 +12,7 @@ static int run(const char* src, size_t len) {
     const struct Tkn* t = lex_tkns();
 
     struct Parser parser_data;
-    if (init_parser(&parser, t, lex_tkns_len()) == -1) {
+    if (init_parser(&parser_data, t, lex_tkns_len()) == -1) {
         lex_del();
         del_str_table();
         return -1;

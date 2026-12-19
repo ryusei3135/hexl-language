@@ -2,6 +2,8 @@
 #include "common.h"
 #include "parse.h"
 
+#include "expr/expr.h"
+
 
 
 int init_parser(struct Parser* self, const struct Tkn* tkns, const size_t tkns_len) {
@@ -18,20 +20,13 @@ void del_parser(struct Parser* self) {
     del_nodes(&self->nodes);
 }
 
+
 void parser(struct Parser* self) {
-    for (size_t i = 0; i < tkns_len; i++) {
-        switch (tkns[i].kind) {
-            case TK_Ident:
-                str_table_get(tkns[i].val_idx);
-                break;
-            default:
-                //
-        }
-        // if (tkns[i].val_idx >= 0) {
-        //     printf("%-10s \"%s\"\n", TK_NAME[tkns[i].kind], str_table_get(tkns[i].val_idx));
-        // }
-        // else {
-        //     printf("%s\n", TK_NAME[tkns[i].kind]);
-        // }
+    const struct Tkn* now_tkn = next_tkn(self);
+    switch (now_tkn->kind) {
+        case TK_Ident:
+            //
+        default:    
+            LOG_ERR("このトークンは使えません %s", TK_NAME[now_tkn->kind]);
     }
 }

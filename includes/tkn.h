@@ -13,6 +13,7 @@ enum TknKind {
     TK_RBrace,
     TK_Asterisk,
     TK_Plus,
+    TK_Minus,
     TK_Equal,
     TK_Slash,
 
@@ -22,7 +23,7 @@ enum TknKind {
 /* TknKind と同じ順序で並べること */
 static const char *const TK_NAME[] = {
     "StrLiteral", "NumLiteral", "Ident", "LParen", "RParen",
-    "Colon", "LBrace", "RBrace", "Asterisk", "Plus", "Equal", "Slash", "RET"
+    "Colon", "LBrace", "RBrace", "Asterisk", "Plus", "Minus", "Equal", "Slash", "RET"
 };
 
 struct Tkn {

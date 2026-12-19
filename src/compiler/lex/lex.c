@@ -113,6 +113,7 @@ static int resolve_symbol_chr(const char chr, enum TknKind* out) {
         case ':': *out = TK_Colon;    return 1;
         case '*': *out = TK_Asterisk; return 1;
         case '+': *out = TK_Plus;     return 1;
+        case '-': *out = TK_Minus;    return 1;
         case '=': *out = TK_Equal;    return 1;
         case '/': *out = TK_Slash; return 1;
         default:  return 0;

@@ -7,7 +7,9 @@
 #include "tkn.h"
 
 
-enum ParserErrs parse_def_syntax(struct Parser* self) {
+// 呼び出し元では、必ずトークンが TK_Identでなければいけない
+// 引数`def_name_idx`は定義の名前 
+enum ParserErrs parse_def_syntax(struct Parser* self, const int def_name_idx) {
     if (GET_TKN_KIND(self) != TK_Colon) {
         return PE_DefSynColonNotFound;
     }

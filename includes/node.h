@@ -1,6 +1,6 @@
 #pragma once
 
-#include "parse.h"
+#include "common.h"
 
 
 #define INIT_MALLOC_MEM_LEN (16)
@@ -20,8 +20,8 @@ enum NodeKind: char {
 struct Nodes {
     // astのノード本体
     enum NodeKind* kind;
-    NodeIdx left;
-    NodeIdx right;
+    NodeIdx* left;
+    NodeIdx* right;
     // ノードの長さとメモリの長さ
     int node_len;
     int node_cap;
@@ -31,3 +31,5 @@ struct Nodes {
 int init_nodes(struct Nodes* self);
 // メモリを解放する関数
 void del_nodes(struct Nodes* self);
+// ノードを追加する関数
+int push_nodes(struct Nodes* self, const enum NodeKind kind, NodeIdx left, NodeIdx right);
