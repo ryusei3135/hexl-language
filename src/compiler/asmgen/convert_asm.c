@@ -9,14 +9,16 @@
 #include "ssa.h"
 
 #include "x64/x64.h"
+#include "reg_alloc/reg_alloc.h"
 
-
-static char buf[BUF_SIZE];
 
 int convert_ssa_to_asmcode(
     struct AsmGen* self,
     const struct Instructions* ir
 ) {
+    // 使えるレジスタを設定
+    init_reg_allocator(16);
+
     for (uint32_t i = 0; i < ir->ir_len; i++) {
         switch (ir->kinds[i]) {
             case IRK_Label: {
@@ -31,6 +33,7 @@ int convert_ssa_to_asmcode(
             }
             case IRK_Mov: {
                 StrLen result_len = fmt_attach_size_to_mnemo(buf, ir->kinds[i], ir->types[i]);
+                int reg = bind_reg_to_val_idx(ir->val_idx[i]);
             }
         }
     }

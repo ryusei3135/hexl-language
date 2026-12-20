@@ -37,6 +37,10 @@ static char* IR_KIND_TABLE[] = {
     "add", "sub", "mul", "div", "mov", "ret"
 };
 
+static char buf[BUF_SIZE];
+
+
+
 // asmgen.c
 int init_asmgen(struct AsmGen* asmgen, enum EmitAsmKind kind);
 void del_asmgen(struct AsmGen* asmgen);
@@ -49,5 +53,6 @@ int push_asmcode_to_stack(struct AsmGen* self, const char* buf, StrLen buf_str_l
 int convert_ssa_to_asmcode(struct AsmGen* self,const struct Instructions* ir);
 
 // fmt.c
-StrLen fmt_attach_size_to_mnemo(char* buf, const char* mnemo, const enum InstructionType s);
-StrLen fmt_label_asmcode(char *buf, const NodeIdx name_idx);
+StrLen fmt_attach_size_to_mnemo(enum InstructionKind mnemo, const enum InstructionType s);
+StrLen fmt_label_asmcode(const NodeIdx name_idx);
+StrLen fmt_numliteral_val(const NodeIdx idx);
