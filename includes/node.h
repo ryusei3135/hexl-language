@@ -49,6 +49,7 @@ struct Scopes {
     int cap;
 };
 
+
 // scope
 int init_scopes(struct Scopes* self);
 void del_scopes(struct Scopes* self);

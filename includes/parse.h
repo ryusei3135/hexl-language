@@ -13,7 +13,6 @@ enum ParserErrs: int {
 };
 
 
-
 struct Parser {
     const struct Tkn* tkns;
     size_t tkns_len;
@@ -22,6 +21,7 @@ struct Parser {
     struct Nodes nodes;
     struct Scopes scopes;
 };
+
 
 // Parserから現在のidxのトークンの種類を取得するマクロ
 #define GET_TKN_KIND(self) ((self)->tkns[(self)->idx].kind)

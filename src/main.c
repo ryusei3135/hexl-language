@@ -3,6 +3,7 @@
 #include "common.h"
 #include "parse.h"
 #include "compiler/lex/lex.h"
+#include "parse.h"
 #include "debug/debug.h"
 
 
