@@ -26,6 +26,10 @@ typedef unsigned int NodeIdx;
 
 
 #define INIT_MALLOC_MEM_LEN (16)
+// NodeIdxのメモリの再確保のコード
+#define REALLOC_NODE_IDX(tmp, ptr) \
+    NodeIdx* (tmp) = (NodeIdx*)realloc(\
+        (ptr), sizeof(NodeIdx) * (size_t)new_cap);
 
 #define LOG_ERR(fmt, ...) \
     fprintf(stderr, "[%s:%d (%s)] " fmt "\n", __FILE__, __LINE__, __func__, ##__VA_ARGS__)

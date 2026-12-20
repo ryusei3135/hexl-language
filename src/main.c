@@ -14,7 +14,7 @@ static int run(const char* src, size_t len) {
     }
     const struct Tkn* t = lex_tkns();
 
-    struct Parser parser_data;
+    struct Parser parser_data = {0};
     if (init_parser(&parser_data, t, lex_tkns_len()) == -1) {
         lex_del();
         del_str_table();
@@ -31,6 +31,13 @@ static int run(const char* src, size_t len) {
     if (r == -1) {
         lex_del();
         del_str_table();
+        del_parser(&parser_data);
+        return -1;
+    }
+    if (gen_ssa_ir(&ir) == -1) {
+        lex_del();
+        del_str_table();
+        del_IR(&ir);
         del_parser(&parser_data);
         return -1;
     }

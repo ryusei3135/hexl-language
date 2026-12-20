@@ -4,9 +4,6 @@
 
 
 #define MALLOC_NODE_IDX (NodeIdx*)malloc(sizeof(NodeIdx) * INIT_MALLOC_MEM_LEN)
-#define REALLOC_NODE_IDX(tmp, ptr) \
-    NodeIdx* (tmp) = (NodeIdx*)realloc(\
-        (ptr), sizeof(NodeIdx) * (size_t)new_cap);
 
 // scope
 int init_scopes(struct Scopes* self) {

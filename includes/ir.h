@@ -10,9 +10,12 @@ struct IR {
     struct Nodes* nodes;
     struct Scopes* scopes;
     struct FuncNodes* func_nodes;
+
+    uint32_t val_idx_count;
 };
 
 
 // ここで、パーサーで作った情報はすべて解放する
 void del_IR(struct IR* ir);
 int init_IR(struct IR* ir, struct Nodes* n, struct Scopes* s, struct FuncNodes* f);
+int gen_ssa_ir(struct IR* ir);

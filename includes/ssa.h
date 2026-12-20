@@ -9,11 +9,18 @@ enum InstructionKind {
     IRK_Mul,
     IRK_Div,
     IRK_Mov,
+    IRK_Ret,
+};
+
+enum InstructionType {
+    IRT_I64,
+    IRT_I32,
 };
 
 
 struct Instructions {
     enum InstructionKind* kinds;
+    enum InstructionType* types;
     NodeIdx* val_idx;
     NodeIdx* left_idx;
     NodeIdx* right_idx;
@@ -21,3 +28,13 @@ struct Instructions {
     uint32_t ir_len;
     uint32_t ir_cap;
 };
+
+
+int push_ssa_ir(
+    struct Instructions* ssa,
+    enum InstructionKind k,
+    enum InstructionType t,
+    const NodeIdx val,
+    const NodeIdx l,
+    const NodeIdx r
+);
