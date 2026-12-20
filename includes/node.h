@@ -48,6 +48,19 @@ struct Scopes {
 };
 
 
+// 関数の情報
+struct FuncNodes {
+    NodeIdx* func_name_idx;
+    NodeIdx* param_idx;
+    // body
+    // nodeの種類でleftにstart, righrにendがあるから一つで十分
+    NodeIdx* body_start;
+
+    uint32_t node_len;
+    uint32_t node_cap;
+};
+
+
 // scope
 int init_scopes(struct Scopes* self);
 void del_scopes(struct Scopes* self);
@@ -62,3 +75,13 @@ int init_nodes(struct Nodes* self);
 void del_nodes(struct Nodes* self);
 // ノードを追加する関数
 int push_nodes(struct Nodes* self, const enum NodeKind kind, NodeIdx left, NodeIdx right);
+
+// func_node
+void del_func_nodes(struct FuncNodes* self);
+int init_func_nodes(struct FuncNodes* self);
+int push_func_nodes(
+    struct FuncNodes* self, 
+    const NodeIdx n, 
+    const NodeIdx p, 
+    const NodeIdx s
+);

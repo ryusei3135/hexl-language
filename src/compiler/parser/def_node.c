@@ -8,6 +8,10 @@
 #include "expr/expr.h"
 
 
+static NodeIdx make_null_param_node(struct Parser* self) {
+    return push_nodes(&self->nodes, NullParam, 0, 0);
+}
+
 // この関数を呼ぶときは必ずidentから始まることが前提
 // 関数の引数の定義を処理する関数
 // 関数が終わるときは、呼び出し元で`{`がcurrent_tknで取得できる
@@ -52,7 +56,7 @@ static NodeIdx parse_func_param_syntax(struct Parser* self) {
                 }
                 // 第一引数の場合はrightにnull引数を
                 if (last == 0) {
-                    last = push_nodes(&self->nodes, NullParam, 0, 0);
+                    last = make_null_param_node(self);
                 }
                 last = push_nodes(&self->nodes, ParamBranch, left, last);
                 left = 0;
@@ -62,7 +66,7 @@ static NodeIdx parse_func_param_syntax(struct Parser* self) {
                 advance_tkn(self);
                 // 引数が一つもないならnull引数を作成し、終了
                 if (param_name_idx == -1 && last == 0) 
-                    return push_nodes(&self->nodes, NullParam, 0, 0);
+                    return make_null_param_node(self);
                 // 引数がある場合の処理
                 else if (param_name_idx == -1 && last != 0)
                     return left;
@@ -77,6 +81,17 @@ static NodeIdx parse_func_param_syntax(struct Parser* self) {
     }
 }
 
+
+static inline void assemble_func_node(
+    struct Parser* self, 
+    const NodeIdx def_name_idx, 
+    const NodeIdx param_idx
+) {
+    const NodeIdx body = parse_scope_expr(self);
+    // 関数のノードを作成
+    push_func_nodes(&self->func_nodes, def_name_idx, param_idx, body);
+}
+
 // 呼び出し元では、必ずトークンが TK_Identでなければいけない
 // 引数`def_name_idx`は定義の名前 
 int parse_def_syntax(struct Parser* self, const int def_name_idx) {
@@ -88,12 +103,13 @@ int parse_def_syntax(struct Parser* self, const int def_name_idx) {
 
     switch (GET_TKN_KIND(self)) {
         case TK_LBrace:
-            parse_scope_expr(self);
+            // 引数なしの関数のノードを作成する
+            assemble_func_node(self, def_name_idx, make_null_param_node(self));
             break;
         case TK_LParen:
             advance_tkn(self);
-            parse_func_param_syntax(self);
-            parse_scope_expr(self);
+            // 関数のノードを作成
+            assemble_func_node(self, def_name_idx, parse_func_param_syntax(self));
             break;
         case TK_Ident:
             NodeIdx ty_idx = parse_ty_node(self);

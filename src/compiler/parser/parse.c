@@ -17,6 +17,9 @@ int init_parser(struct Parser* self, const struct Tkn* tkns, const size_t tkns_l
     if (init_nodes(&self->nodes) == -1) {
         return -1;
     }
+    if (init_func_nodes(&self->func_nodes) == -1) {
+        return -1;
+    }
     return 0;
 }
 

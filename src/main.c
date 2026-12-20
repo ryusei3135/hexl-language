@@ -26,7 +26,7 @@ static int run(const char* src, size_t len) {
 
     struct IR ir;
     // irを初期化 IRの処理が終わるまで、nodeなどのメモリは解放してはいけない
-    init_IR(&ir, &parser_data.nodes, &parser_data.scopes);
+    init_IR(&ir, &parser_data.nodes, &parser_data.scopes, &parser_data.func_nodes);
 
     // メモリを解放
     lex_del();

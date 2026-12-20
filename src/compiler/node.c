@@ -3,6 +3,10 @@
 #include <limits.h>
 
 
+#define MALLOC_NODE_IDX (NodeIdx*)malloc(sizeof(NodeIdx) * INIT_MALLOC_MEM_LEN)
+#define REALLOC_NODE_IDX(tmp, ptr) \
+    NodeIdx* (tmp) = (NodeIdx*)realloc(\
+        (ptr), sizeof(NodeIdx) * (size_t)new_cap);
 
 // scope
 int init_scopes(struct Scopes* self) {
@@ -10,7 +14,7 @@ int init_scopes(struct Scopes* self) {
         return -1;
     }
     del_scopes(self);
-    self->idxs = (NodeIdx*)malloc(sizeof(NodeIdx) * INIT_MALLOC_MEM_LEN);
+    self->idxs = MALLOC_NODE_IDX;
     if (self->idxs == NULL) {
         return -1;
     }
@@ -40,8 +44,7 @@ int push_scopes(struct Scopes* n, const NodeIdx new_idx) {
         }
 
         int new_cap = n->cap + INIT_MALLOC_MEM_LEN;
-        NodeIdx* idxs = (NodeIdx*)realloc(
-            n->idxs, sizeof(NodeIdx) * (size_t)new_cap);
+        REALLOC_NODE_IDX(idxs, n->idxs);
         if (idxs == NULL) {
             return -1;
         }
@@ -67,8 +70,9 @@ NodeIdx scopes_get(const struct Scopes* self, int idx) {
 
 int init_nodes(struct Nodes* self) {
     self->kind = (enum NodeKind*)malloc(sizeof(enum NodeKind) * INIT_MALLOC_MEM_LEN);
-    self->left = (NodeIdx*)malloc(sizeof(NodeIdx) * INIT_MALLOC_MEM_LEN);
-    self->right = (NodeIdx*)malloc(sizeof(NodeIdx) * INIT_MALLOC_MEM_LEN);
+    self->left = MALLOC_NODE_IDX;
+    self->right = MALLOC_NODE_IDX;
+
     if (self->kind == NULL || self->left == NULL || self->right == NULL) {
         free(self->kind);
         free(self->left);
@@ -94,24 +98,18 @@ void del_nodes(struct Nodes* self) {
 // ノードを追加する関数
 int push_nodes(struct Nodes* n, const enum NodeKind k, NodeIdx l, NodeIdx r) {
     if (n->node_len == n->node_cap) {
-        if (n->node_cap > INT32_MAX - INIT_MALLOC_MEM_LEN) {
-            return -1;
-        }
-
         int new_cap = n->node_cap + INIT_MALLOC_MEM_LEN;
         enum NodeKind* kinds = (enum NodeKind*)realloc(
             n->kind, sizeof(enum NodeKind) * (size_t)new_cap);
         if (kinds == NULL) {
             return -1;
         }
-        NodeIdx* left = (NodeIdx*)realloc(
-            n->left, sizeof(NodeIdx) * (size_t)new_cap);
+        REALLOC_NODE_IDX(left, n->left);
         if (left == NULL) {
             n->kind = kinds;
             return -1;
         }
-        NodeIdx* right = (NodeIdx*)realloc(
-            n->right, sizeof(NodeIdx) * (size_t)new_cap);
+        REALLOC_NODE_IDX(right, n->right);
         if (right == NULL) {
             n->kind = kinds;
             n->left = left;
@@ -131,3 +129,72 @@ int push_nodes(struct Nodes* n, const enum NodeKind k, NodeIdx l, NodeIdx r) {
     n->node_len++;
     return idx;
 }
+
+
+// 関数の情報のノードの初期化などの処理
+void del_func_nodes(struct FuncNodes* self) {
+    free(self->func_name_idx);
+    free(self->param_idx);
+    free(self->body_start);
+}
+
+int init_func_nodes(struct FuncNodes* self) {
+    self->func_name_idx = MALLOC_NODE_IDX;
+    self->param_idx =  MALLOC_NODE_IDX;
+    if (self->func_name_idx == NULL || self->param_idx == NULL) {
+        free(self->func_name_idx);
+        free(self->param_idx);
+        return -1;
+    }
+
+    self->body_start =  MALLOC_NODE_IDX;
+
+    if (self->body_start == NULL) {
+        del_func_nodes(self);
+        return -1;
+    }
+
+    self->node_cap = INIT_MALLOC_MEM_LEN;
+    self->node_len = 0;
+    return 0;
+}
+
+int push_func_nodes(
+    struct FuncNodes* self, 
+    const NodeIdx n, 
+    const NodeIdx p, 
+    const NodeIdx s
+) {
+    if (self->node_cap <= self->node_len) {
+        uint32_t new_cap = self->node_cap + INIT_MALLOC_MEM_LEN;
+
+        REALLOC_NODE_IDX(name_idx, self->func_name_idx);
+        if (name_idx == NULL) {
+            return -1;
+        }
+        REALLOC_NODE_IDX(param_idx, self->param_idx);
+        if (param_idx == NULL) {
+            self->func_name_idx = name_idx;
+            return -1;
+        }
+        REALLOC_NODE_IDX(body_start, self->body_start);
+        if (body_start == NULL) {
+            self->func_name_idx = name_idx;
+            self->param_idx = param_idx;
+            return -1;
+        }
+
+        self->func_name_idx = name_idx;
+        self->param_idx = param_idx;
+        self->body_start = body_start;
+        self->node_cap = new_cap;
+    }
+    uint32_t idx = self->node_len;
+    self->func_name_idx[idx] = n;
+    self->param_idx[idx] = p;
+    self->body_start[idx] = s;
+    self->node_len++;
+    return 0;
+}
+
+#undef MALLOC_NODE_IDX

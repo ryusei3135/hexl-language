@@ -8,7 +8,6 @@
 
 
 // ssa
-
 static void del_instructions(struct Instructions* ir) {
     free(ir->left_idx);
     free(ir->right_idx);
@@ -51,15 +50,21 @@ void del_IR(struct IR* ir) {
     del_instructions(&ir->ssa);
     del_nodes(ir->nodes);
     del_scopes(ir->scopes);
+    del_func_nodes(ir->func_nodes);
 }
 
 
-int init_IR(struct IR* ir, struct Nodes* n, struct Scopes* s) {
+int init_IR(struct IR* ir, struct Nodes* n, struct Scopes* s, struct FuncNodes* f) {
+    // 確保が失敗した場合、パーサーで作成したメモリをすべて解放する
+    // だがパーサー本体は海保しない
     if (init_instructions(&ir->ssa) == -1) {
-        del_nodes(ir->nodes);
-        del_scopes(ir->scopes);
+        del_nodes(n);
+        del_scopes(s);
+        del_func_nodes(f);
         return -1;
     }
     ir->nodes = n;
     ir->scopes = s;
+    ir->func_nodes = f;
+    return 0;
 }
