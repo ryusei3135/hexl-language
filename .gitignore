@@ -5,4 +5,5 @@ test.hexl
 build
 app
 *.exe
+*.s
 count.py

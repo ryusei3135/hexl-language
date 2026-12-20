@@ -8,6 +8,7 @@
 #include "asmgen.h"
 #include "ssa.h"
 
+#include "mem_allocator/mem_allocator.h"
 #include "reg_allocator/allocator.h"
 #include "x64/x64.h"
 
@@ -151,14 +152,39 @@ static int get_frame_size(
     return 0;
 }
 
-static int append_stack_slot(struct AsmGen* self, NodeIdx value) {
-    const uint64_t offset = ((uint64_t)value + 1) * 8;
-    if (value == UINT32_MAX || offset > INT32_MAX) {
-        LOG_ERR("スタックスロットのoffsetが大きすぎます");
+static const char* get_stack_slot_txt(
+    const struct MemAllocator* memory_allocator,
+    NodeIdx value,
+    char* buffer,
+    size_t buffer_size
+) {
+    uint64_t offset;
+    if (buffer == NULL || buffer_size == 0 ||
+        get_stack_slot_offset(memory_allocator, value, &offset) == -1) {
+        LOG_ERR("IR値のスタックスロットが未登録です: %u", value);
+        return NULL;
+    }
+    const int len = snprintf(
+        buffer, buffer_size, "-%llu(%%rbp)", (unsigned long long)offset);
+    if (len < 0 || (size_t)len >= buffer_size) {
+        LOG_ERR("スタックスロット文字列を生成できません");
+        return NULL;
+    }
+    return buffer;
+}
+
+static int append_stack_slot(
+    struct AsmGen* self,
+    const struct MemAllocator* memory_allocator,
+    NodeIdx value
+) {
+    char buffer[32];
+    const char* text = get_stack_slot_txt(
+        memory_allocator, value, buffer, sizeof(buffer));
+    if (text == NULL) {
         return -1;
     }
-    return append_asmcode_format(self, "-%llu(%%rbp)",
-        (unsigned long long)offset);
+    return append_stack_asmcode(self, text, strlen(text));
 }
 
 static int append_register(
@@ -176,28 +202,64 @@ static int append_register(
         append_stack_asmcode(self, reg, strlen(reg)) == -1 ? -1 : 0;
 }
 
+static const char* get_value_operand_txt(
+    const struct RegisterAllocator* allocator,
+    const struct MemAllocator* memory_allocator,
+    NodeIdx value_idx,
+    enum InstructionType expected_type,
+    char* buffer,
+    size_t buffer_size
+) {
+    struct ValueLocation location;
+    if (buffer == NULL || buffer_size == 0 ||
+        get_value_location(allocator, value_idx, &location) == -1 ||
+        location.type != expected_type) {
+        LOG_ERR("IR値の位置または型が無効です: %u", value_idx);
+        return NULL;
+    }
+
+    int len;
+    switch (location.kind) {
+        case VLK_Register: {
+            const enum OpSize size = location.type == IRT_I32 ? DD : DQ;
+            const char* reg = get_x64_register_txt(location.reg_num, size);
+            if (reg == NULL) {
+                LOG_ERR("無効なx64レジスタ番号です: %u", location.reg_num);
+                return NULL;
+            }
+            len = snprintf(buffer, buffer_size, "%%%s", reg);
+            break;
+        }
+        case VLK_Stack:
+            return get_stack_slot_txt(
+                memory_allocator, value_idx, buffer, buffer_size);
+        default:
+            LOG_ERR("IR値の保存場所が設定されていません: %u", value_idx);
+            return NULL;
+    }
+
+    if (len < 0 || (size_t)len >= buffer_size) {
+        LOG_ERR("IR値のオペランド文字列を生成できません");
+        return NULL;
+    }
+    return buffer;
+}
+
 static int append_value_operand(
     struct AsmGen* output,
     const struct RegisterAllocator* allocator,
+    const struct MemAllocator* memory_allocator,
     NodeIdx value_idx,
     enum InstructionType expected_type
 ) {
-    struct ValueLocation location;
-    if (get_value_location(allocator, value_idx, &location) == -1 ||
-        location.type != expected_type) {
-        LOG_ERR("IR値の位置または型が無効です: %u", value_idx);
+    char buffer[32];
+    const char* operand = get_value_operand_txt(
+        allocator, memory_allocator, value_idx, expected_type,
+        buffer, sizeof(buffer));
+    if (operand == NULL) {
         return -1;
     }
-
-    switch (location.kind) {
-        case VLK_Register:
-            return append_register(output, location.reg_num, location.type);
-        case VLK_Stack:
-            return append_stack_slot(output, value_idx);
-        default:
-            LOG_ERR("IR値の保存場所が設定されていません: %u", value_idx);
-            return -1;
-    }
+    return append_stack_asmcode(output, operand, strlen(operand));
 }
 
 static int get_type_suffix(
@@ -225,6 +287,7 @@ static int get_type_suffix(
 
 static int append_spilled_value(
     struct AsmGen* output,
+    struct MemAllocator* memory_allocator,
     NodeIdx value_idx,
     NodeIdx reg_num,
     enum InstructionType type
@@ -232,12 +295,35 @@ static int append_spilled_value(
     const char* suffix;
     const char* accumulator;
     const char* sign_extend;
-    if (get_type_suffix(type, &suffix, &accumulator, &sign_extend) == -1 ||
+    if (allocate_stack_slot(memory_allocator, value_idx) == -1 ||
+        get_type_suffix(type, &suffix, &accumulator, &sign_extend) == -1 ||
         append_asmcode_format(output, "\tmov%s ", suffix) == -1 ||
         append_register(output, reg_num, type) == -1 ||
         append_stack_asmcode(output, ", ", 2) == -1 ||
-        append_stack_slot(output, value_idx) == -1 ||
+        append_stack_slot(output, memory_allocator, value_idx) == -1 ||
         append_stack_asmcode(output, "\n", 1) == -1) {
+        return -1;
+    }
+    return 0;
+}
+
+static int release_value_storage(
+    struct RegisterAllocator* allocator,
+    struct MemAllocator* memory_allocator,
+    NodeIdx value_idx
+) {
+    struct ValueLocation location;
+    if (get_value_location(allocator, value_idx, &location) == -1) {
+        LOG_ERR("IR値の保存場所を取得できません: %u", value_idx);
+        return -1;
+    }
+    if (location.kind == VLK_Stack &&
+        release_stack_slot(memory_allocator, value_idx) == -1) {
+        LOG_ERR("IR値のスタックスロットを解放できません: %u", value_idx);
+        return -1;
+    }
+    if (release_value(allocator, value_idx) == -1) {
+        LOG_ERR("IR値の保存場所を解放できません: %u", value_idx);
         return -1;
     }
     return 0;
@@ -245,6 +331,7 @@ static int append_spilled_value(
 
 static int consume_value(
     struct RegisterAllocator* allocator,
+    struct MemAllocator* memory_allocator,
     uint32_t* remaining_uses,
     NodeIdx value_idx
 ) {
@@ -254,8 +341,7 @@ static int consume_value(
     }
     remaining_uses[value_idx]--;
     if (remaining_uses[value_idx] == 0 &&
-        release_value(allocator, value_idx) == -1) {
-        LOG_ERR("IR値のレジスタ解放に失敗しました: %u", value_idx);
+        release_value_storage(allocator, memory_allocator, value_idx) == -1) {
         return -1;
     }
     return 0;
@@ -264,6 +350,7 @@ static int consume_value(
 static int store_result(
     struct AsmGen* output,
     struct RegisterAllocator* allocator,
+    struct MemAllocator* memory_allocator,
     NodeIdx value_idx,
     enum InstructionType type,
     const char* source,
@@ -281,7 +368,8 @@ static int store_result(
     }
     if (spilled_value != UINT32_MAX &&
         append_spilled_value(
-            output, spilled_value, spilled_reg, spilled_type) == -1) {
+            output, memory_allocator, spilled_value,
+            spilled_reg, spilled_type) == -1) {
         return -1;
     }
 
@@ -293,7 +381,8 @@ static int store_result(
         return -1;
     }
     if (reg_num == UINT32_MAX) {
-        if (append_stack_slot(output, value_idx) == -1) {
+        if (allocate_stack_slot(memory_allocator, value_idx) == -1 ||
+            append_stack_slot(output, memory_allocator, value_idx) == -1) {
             return -1;
         }
     } else if (append_register(output, reg_num, type) == -1) {
@@ -303,8 +392,7 @@ static int store_result(
         return -1;
     }
     if (remaining_uses[value_idx] == 0 &&
-        release_value(allocator, value_idx) == -1) {
-        LOG_ERR("不要になったIR値を解放できません: %u", value_idx);
+        release_value_storage(allocator, memory_allocator, value_idx) == -1) {
         return -1;
     }
     return 0;
@@ -450,15 +538,16 @@ static int append_function_label(
 
 static int append_instruction(
     struct AsmGen* output,
-    const struct Instructions* instructions,
+    const struct Instructions* ir,
     uint32_t idx,
     struct RegisterAllocator* allocator,
+    struct MemAllocator* memory_allocator,
     uint32_t* remaining_uses
 ) {
-    const enum InstructionType type = instructions->types[idx];
-    const NodeIdx value = instructions->val_idx[idx];
-    const NodeIdx left = instructions->left_idx[idx];
-    const NodeIdx right = instructions->right_idx[idx];
+    const enum InstructionType type = ir->types[idx];
+    const NodeIdx value = ir->val_idx[idx];
+    const NodeIdx left = ir->left_idx[idx];
+    const NodeIdx right = ir->right_idx[idx];
 
     const char* suffix;
     const char* accumulator;
@@ -467,7 +556,7 @@ static int append_instruction(
         return -1;
     }
 
-    switch (instructions->kinds[idx]) {
+    switch (ir->kinds[idx]) {
         case IRK_Mov: {
             const char* literal = str_table_get(left);
             if (literal == NULL) {
@@ -479,7 +568,7 @@ static int append_instruction(
                 append_asmcode_format(
                     output, ", %s\n", type == IRT_I32 ? "%r10d" : "%r10") == -1 ||
                 store_result(
-                    output, allocator, value, type,
+                    output, allocator, memory_allocator, value, type,
                     type == IRT_I32 ? "%r10d" : "%r10", remaining_uses) == -1) {
                 return -1;
             }
@@ -494,18 +583,19 @@ static int append_instruction(
                 return -1;
             }
 
-            const int is_division = instructions->kinds[idx] == IRK_Div;
+            const int is_division = ir->kinds[idx] == IRK_Div;
             const char* work_register = is_division
                 ? accumulator
                 : (type == IRT_I32 ? "%r10d" : "%r10");
             if (append_asmcode_format(output, "\tmov%s ", suffix) == -1 ||
-                append_value_operand(output, allocator, left, type) == -1 ||
+                append_value_operand(
+                    output, allocator, memory_allocator, left, type) == -1 ||
                 append_asmcode_format(output, ", %s\n", work_register) == -1) {
                 return -1;
             }
 
             const char* mnemonic;
-            switch (instructions->kinds[idx]) {
+            switch (ir->kinds[idx]) {
                 case IRK_Add: mnemonic = "add"; break;
                 case IRK_Sub: mnemonic = "sub"; break;
                 case IRK_Mul: mnemonic = "imul"; break;
@@ -519,7 +609,8 @@ static int append_instruction(
                 default: return -1;
             }
             if (append_asmcode_format(output, "\t%s%s ", mnemonic, suffix) == -1 ||
-                append_value_operand(output, allocator, right, type) == -1) {
+                append_value_operand(
+                    output, allocator, memory_allocator, right, type) == -1) {
                 return -1;
             }
             if (is_division) {
@@ -530,10 +621,12 @@ static int append_instruction(
                            output, ", %s\n", work_register) == -1) {
                 return -1;
             }
-            if (consume_value(allocator, remaining_uses, left) == -1 ||
-                consume_value(allocator, remaining_uses, right) == -1 ||
+            if (consume_value(
+                    allocator, memory_allocator, remaining_uses, left) == -1 ||
+                consume_value(
+                    allocator, memory_allocator, remaining_uses, right) == -1 ||
                 store_result(
-                    output, allocator, value, type, work_register,
+                    output, allocator, memory_allocator, value, type, work_register,
                     remaining_uses) == -1) {
                 return -1;
             }
@@ -541,15 +634,17 @@ static int append_instruction(
         }
         case IRK_Ret:
             if (append_asmcode_format(output, "\tmov%s ", suffix) == -1 ||
-                append_value_operand(output, allocator, left, type) == -1 ||
+                append_value_operand(
+                    output, allocator, memory_allocator, left, type) == -1 ||
                 append_asmcode_format(
                     output, ", %s\n\tleave\n\tret\n", accumulator) == -1 ||
-                consume_value(allocator, remaining_uses, left) == -1) {
+                consume_value(
+                    allocator, memory_allocator, remaining_uses, left) == -1) {
                 return -1;
             }
             return 0;
         default:
-            LOG_ERR("未対応のIR命令です: %d", instructions->kinds[idx]);
+            LOG_ERR("未対応のIR命令です: %d", ir->kinds[idx]);
             return -1;
     }
 }
@@ -595,6 +690,14 @@ int convert_ssa_to_asmcode(
         LOG_ERR("レジスタアロケータの初期化に失敗しました");
         return -1;
     }
+    struct MemAllocator memory_allocator = {0};
+    if (init_mem_allocator(
+            &memory_allocator, values_len, values_len) == -1) {
+        del_register_allocator(&allocator);
+        free(remaining_uses);
+        LOG_ERR("メモリアロケータの初期化に失敗しました");
+        return -1;
+    }
 
     int result = -1;
     if (append_stack_asmcode(output, ".text\n", 6) == -1) {
@@ -614,6 +717,7 @@ int convert_ssa_to_asmcode(
                 goto cleanup;
             }
             reset_register_allocator(&allocator);
+            reset_mem_allocator(&memory_allocator);
             if (get_function_uses(
                     instructions, i, values_len, remaining_uses) == -1) {
                 goto cleanup;
@@ -626,7 +730,7 @@ int convert_ssa_to_asmcode(
         } else {
             if (current_label == NULL ||
                 append_instruction(
-                    output, instructions, i, &allocator,
+                    output, instructions, i, &allocator, &memory_allocator,
                     remaining_uses) == -1) {
                 if (current_label == NULL) {
                     LOG_ERR("関数ラベルより前にIR命令があります");
@@ -642,6 +746,7 @@ int convert_ssa_to_asmcode(
     result = 0;
 
 cleanup:
+    del_mem_allocator(&memory_allocator);
     del_register_allocator(&allocator);
     free(remaining_uses);
     return result;

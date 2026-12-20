@@ -1,6 +1,8 @@
 #include "allocator.h"
 #include "common.h"
 
+// count個の要素を確保するとき、size_tの乗算があふれないか確認する。
+// 初期化関数から呼び出し、配列サイズを検証する。
 static int allocation_size_fits(uint32_t count, size_t element_size) {
     if (count == 0) {
         return 1;
@@ -9,6 +11,8 @@ static int allocation_size_fits(uint32_t count, size_t element_size) {
     return bytes / element_size == (size_t)count;
 }
 
+// レジスタ番号の一覧とSSA値の管理領域を用意する。
+// 利用前に一度呼び出し、レジスタ数と管理する値の最大数を渡す。
 int init_register_allocator(
     struct RegisterAllocator* self,
     const NodeIdx* reg_numbers,
@@ -54,6 +58,8 @@ int init_register_allocator(
     return 0;
 }
 
+// アロケータが確保した領域を解放する。
+// 初期化後、アロケータを使い終えたときに呼び出す。
 void del_register_allocator(struct RegisterAllocator* self) {
     if (self == NULL) {
         return;
@@ -65,6 +71,8 @@ void del_register_allocator(struct RegisterAllocator* self) {
     memset(self, 0, sizeof(*self));
 }
 
+// 全レジスタとSSA値の状態を初期状態に戻す。
+// 関数の開始時など、初期化済みアロケータを再利用するときに呼び出す。
 void reset_register_allocator(struct RegisterAllocator* self) {
     if (self == NULL) {
         return;
@@ -80,6 +88,10 @@ void reset_register_allocator(struct RegisterAllocator* self) {
     self->next_reg = 0;
 }
 
+// SSA値にレジスタを割り当てる。空きがなければ退避対象の値・レジスタ・型を返す。
+// 退避対象がある場合は *out_spilled_value != UINT32_MAX を確認し、呼び出し側で
+// その値をスタックへ保存してから、新しい値を返されたレジスタへ格納する。
+// レジスタを割り当てられない場合は *out_reg_num == UINT32_MAX となり、値はスタック上に置く。
 int allocate_value_register(
     struct RegisterAllocator* self,
     const NodeIdx value_idx,
@@ -155,6 +167,8 @@ int allocate_value_register(
     return 0;
 }
 
+// SSA値の現在の保存場所と型を取得する。
+// 値を命令の入力として使う前に呼び出し、kindに応じてレジスタまたはスタックを参照する。
 int get_value_location(
     const struct RegisterAllocator* self,
     const NodeIdx value_idx,
@@ -169,6 +183,8 @@ int get_value_location(
     return 0;
 }
 
+// SSA値の保存場所を解放する。
+// その値の最後の使用が終わった時点で呼び出し、レジスタを次の割り当てに使えるようにする。
 int release_value(struct RegisterAllocator* self, const NodeIdx value_idx) {
     if (self == NULL || value_idx >= self->values_len) {
         return -1;

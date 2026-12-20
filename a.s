@@ -11,12 +11,12 @@ _start:
 	movl $10, %r10d
 	movl %r10d, %r8d
 	movl $2, %r10d
-	movl %r9d, -16(%rbp)
+	movl %r9d, -8(%rbp)
 	movl %r10d, %r9d
 	movl %r8d, %r10d
 	imull %r9d, %r10d
 	movl %r10d, %r8d
-	movl -16(%rbp), %r10d
+	movl -8(%rbp), %r10d
 	addl %r8d, %r10d
 	movl %r10d, %r9d
 	movl %r9d, %eax
