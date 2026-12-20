@@ -69,7 +69,7 @@ static NodeIdx parse_func_param_syntax(struct Parser* self) {
                     return make_null_param_node(self);
                 // 引数がある場合の処理
                 else if (param_name_idx == -1 && last != 0)
-                    return left;
+                    return push_nodes(&self->nodes, ParamBranch, left, last);
                 else {
                     LOG_ERR("Jj");
                     exit(1);
@@ -81,7 +81,7 @@ static NodeIdx parse_func_param_syntax(struct Parser* self) {
     }
 }
 
-
+// 関数の名前のidxと引数のノードがあるidxをもらい関数のノードを作成する
 static inline void assemble_func_node(
     struct Parser* self, 
     const NodeIdx def_name_idx, 
