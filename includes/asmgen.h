@@ -38,6 +38,7 @@ static char* IR_KIND_TABLE[] = {
 };
 
 static char buf[BUF_SIZE];
+static int buf_len = 0;
 
 
 
@@ -46,7 +47,7 @@ int init_asmgen(struct AsmGen* asmgen, enum EmitAsmKind kind);
 void del_asmgen(struct AsmGen* asmgen);
 int push_asmcode_to_heap(struct AsmGen* self, const char* push_code, StrLen len);
 // 文字列をスタックに移す、スタックから溢れたら、ヒープにコピーする
-int push_asmcode_to_stack(struct AsmGen* self, const char* buf, StrLen buf_str_len);
+int push_asmcode_to_stack(struct AsmGen* self);
 
 
 // convert_asm.c

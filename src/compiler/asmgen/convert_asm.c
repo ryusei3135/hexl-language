@@ -22,8 +22,8 @@ int convert_ssa_to_asmcode(
     for (uint32_t i = 0; i < ir->ir_len; i++) {
         switch (ir->kinds[i]) {
             case IRK_Label: {
-                StrLen result_len = fmt_label_asmcode(buf, ir->left_idx[i]);
-                push_asmcode_to_stack(self, buf, result_len);
+                fmt_label_asmcode(ir->left_idx[i]);
+                push_asmcode_to_stack(self);
             }
             case IRK_Add:
             case IRK_Sub:
@@ -32,7 +32,7 @@ int convert_ssa_to_asmcode(
                 //
             }
             case IRK_Mov: {
-                StrLen result_len = fmt_attach_size_to_mnemo(buf, ir->kinds[i], ir->types[i]);
+                StrLen result_len = fmt_attach_size_to_mnemo(ir->kinds[i], ir->types[i]);
                 int reg = bind_reg_to_val_idx(ir->val_idx[i]);
             }
         }

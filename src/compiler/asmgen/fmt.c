@@ -8,6 +8,10 @@
 #include "common.h"
 
 
+#define ADVANCE_BUF_LEN\
+    StrLen len = strlen(buf);\
+    buf_len += len - 1;\
+    return len;
 
 // irの`InstructionType`を`OpSize`に変換する関数
 static enum OpSize convert_irtype_to_opsize(const enum InstructionType s) {
@@ -33,7 +37,7 @@ static char convert_irtype_to_suffix(const enum InstructionType s) {
 // 戻り値に生成した文字列の長さを返す
 StrLen fmt_attach_size_to_mnemo(enum InstructionKind mnemo, const enum InstructionType s) {
     snprintf(buf, sizeof(char) * BUF_SIZE, "%s%c", IR_KIND_TABLE[mnemo], convert_irtype_to_suffix(s));
-    return strlen(buf);
+    ADVANCE_BUF_LEN
 }
 
 // 文字列テーブルから文字列をコピーし、ラベルのもじれつを作成する
@@ -42,7 +46,7 @@ StrLen fmt_attach_size_to_mnemo(enum InstructionKind mnemo, const enum Instructi
 StrLen fmt_label_asmcode(const NodeIdx name_idx) {
     const char* label_name = str_table_get(name_idx);
     snprintf(buf, sizeof(char) * BUF_SIZE, "%s:\n", label_name);
-    return strlen(buf);
+    ADVANCE_BUF_LEN
 }
 
 // 数字をフォーマットする
@@ -50,5 +54,5 @@ StrLen fmt_label_asmcode(const NodeIdx name_idx) {
 StrLen fmt_numliteral_val(const NodeIdx idx) {
     const char* value = str_table_get(idx);
     snprintf(buf, sizeof(char) * BUF_SIZE, "$%s", value);
-    return strlen(buf);
+    ADVANCE_BUF_LEN
 }

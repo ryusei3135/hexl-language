@@ -74,15 +74,18 @@ int push_asmcode_to_heap(struct AsmGen* self, const char* push_code, StrLen len)
 }
 
 // 文字列をスタックに移す、スタックから溢れたら、ヒープにコピーする
-int push_asmcode_to_stack(struct AsmGen* self, const char* buf, StrLen buf_str_len) {
+int push_asmcode_to_stack(struct AsmGen* self) {
     // stackからあふれるので、ヒープに移す、
-    if (self->stack_code_len + buf_str_len >= STACK_ASMCODE_CAP) {
+    if (self->stack_code_len + buf_len >= STACK_ASMCODE_CAP) {
         if (push_asmcode_to_heap(self, self->stack_asmcode, self->stack_code_len) == -1) {
             return -1;
         }
         self->stack_code_len = 0;
     }
-    memcpy(&self->stack_asmcode[self->stack_code_len], buf, buf_str_len);
-    self->stack_code_len += buf_str_len;
+    memcpy(&self->stack_asmcode[self->stack_code_len], buf, buf_len);
+    self->stack_code_len += buf_len;
+    // bufの位置を最初に戻す
+    buf_len = 0;
+    
     return 0;
 }
