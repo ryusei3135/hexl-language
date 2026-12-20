@@ -11,7 +11,10 @@
 
 static int write_asm_code(struct AsmGen* result) {
     FILE *fp = fopen("a.s", "w");
-    if (fp == NULL) return 1;
+    if (fp == NULL) {
+        perror("a.s");
+        return 1;
+    }
     // 配列の要素5個分をまとめて書き込む
     fwrite(result->asm_code, sizeof(char), result->asm_code_len, fp);
     fclose(fp);
@@ -53,10 +56,22 @@ static int run(const char* src, size_t len) {
     }
     print_ir(&ir.ssa);
     struct AsmGen asmgen;
-    init_asmgen(&asmgen, X86_64);
-    convert_ssa_to_asmcode(&asmgen, &ir.ssa);
-
-    write_asm_code(&asmgen);
+    if (init_asmgen(&asmgen, X86_64) == -1) {
+        lex_del();
+        del_str_table();
+        del_IR(&ir);
+        del_parser(&parser_data);
+        return -1;
+    }
+    if (convert_ssa_to_asmcode(&asmgen, &ir.ssa) == -1 ||
+        write_asm_code(&asmgen) != 0) {
+        del_asmgen(&asmgen);
+        lex_del();
+        del_str_table();
+        del_IR(&ir);
+        del_parser(&parser_data);
+        return -1;
+    }
 
     // メモリを解放
     lex_del();
