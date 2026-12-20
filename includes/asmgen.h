@@ -9,13 +9,15 @@ enum EmitAsmKind {
 };
 
 #define STACK_ASMCODE_CAP 1024
+#define BUF_SIZE 128
 
 struct AsmGen {
     enum EmitAsmKind emit_kind;
     char* asm_code;
     size_t asm_code_len;
     size_t asm_code_cap;
-
+    // 一回この変数に文字をスタックしあふれそうになったか、処理が終わるときに、
+    // ヒープに置く
     char stack_asmcode[STACK_ASMCODE_CAP];
     uint32_t stack_code_len;
 };
@@ -28,8 +30,24 @@ enum OpSize {
     DQ = 3,
 };
 
+typedef const size_t StrLen;
+
+// `InstructKind`をニーモニックのもじれつに変換する
+static char* IR_KIND_TABLE[] = {
+    "add", "sub", "mul", "div", "mov", "ret"
+};
+
 // asmgen.c
 int init_asmgen(struct AsmGen* asmgen, enum EmitAsmKind kind);
 void del_asmgen(struct AsmGen* asmgen);
-int push_asmcode(struct AsmGen* self, const char* push_code, const uint32_t len);
+int push_asmcode_to_heap(struct AsmGen* self, const char* push_code, StrLen len);
+// 文字列をスタックに移す、スタックから溢れたら、ヒープにコピーする
+int push_asmcode_to_stack(struct AsmGen* self, const char* buf, StrLen buf_str_len);
+
+
+// convert_asm.c
 int convert_ssa_to_asmcode(struct AsmGen* self,const struct Instructions* ir);
+
+// fmt.c
+StrLen fmt_attach_size_to_mnemo(char* buf, const char* mnemo, const enum InstructionType s);
+StrLen fmt_label_asmcode(char *buf, const NodeIdx name_idx);

@@ -1,0 +1,46 @@
+/*
+*  アセンブリコードを出力するさいに、ニーモニックやレジスタをフォーマットする関数
+* を提供する
+*/
+
+#include "asmgen.h"
+#include "ssa.h"
+#include "common.h"
+
+
+
+// irの`InstructionType`を`OpSize`に変換する関数
+static enum OpSize convert_irtype_to_opsize(const enum InstructionType s) {
+    switch (s) {
+        case IRT_I32: return DD;
+        case IRT_I64: return DQ;
+        default:
+            LOG_ERR("型に使えない種類");
+            exit(1);
+    }
+}
+
+static char convert_irtype_to_suffix(const enum InstructionType s) {
+    switch (s) {
+        case IRT_I32: return 'l';
+        case IRT_I64: return 'q';
+        default:
+            LOG_ERR("型に使えない種類");
+            exit(1);
+    }
+}
+
+// 戻り値に生成した文字列の長さを返す
+StrLen fmt_attach_size_to_mnemo(char* buf, enum InstructionKind mnemo, const enum InstructionType s) {
+    snprintf(buf, sizeof(char) * BUF_SIZE, "%s%c", IR_KIND_TABLE[mnemo], convert_irtype_to_suffix(s));
+    return strlen(buf);
+}
+
+// 文字列テーブルから文字列をコピーし、ラベルのもじれつを作成する
+// "label" + `:`をする
+// 戻り値にbufの長さを返す
+StrLen fmt_label_asmcode(char *buf, const NodeIdx name_idx) {
+    const char* label_name = str_table_get(name_idx);
+    snprintf(buf, sizeof(char) * BUF_SIZE, "%s:\n", label_name);
+    return strlen(buf);
+}

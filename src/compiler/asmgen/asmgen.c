@@ -1,3 +1,9 @@
+/*
+*  アセンブリコードを出力する際に、構造体の初期化や値の挿入を
+* する関数などを定義するファイル
+*/
+
+
 #include "asmgen.h"
 
 
@@ -35,7 +41,7 @@ void del_asmgen(struct AsmGen* self) {
 
 
 // asm_code(生成したアセンブリコード)に文字列を挿入する関数
-int push_asmcode(struct AsmGen* self, const char* push_code, const uint32_t len) {
+int push_asmcode_to_heap(struct AsmGen* self, const char* push_code, StrLen len) {
     if (self == NULL || self->asm_code == NULL ||
         (len > 0 && push_code == NULL) ||
         (size_t)len > SIZE_MAX - self->asm_code_len - 1) {
@@ -64,5 +70,19 @@ int push_asmcode(struct AsmGen* self, const char* push_code, const uint32_t len)
     self->asm_code_len = required - 1;
     self->asm_code[self->asm_code_len] = '\0';
     self->asm_code_cap = new_cap;
+    return 0;
+}
+
+// 文字列をスタックに移す、スタックから溢れたら、ヒープにコピーする
+int push_asmcode_to_stack(struct AsmGen* self, const char* buf, StrLen buf_str_len) {
+    // stackからあふれるので、ヒープに移す、
+    if (self->stack_code_len + buf_str_len >= STACK_ASMCODE_CAP) {
+        if (push_asmcode_to_heap(self, self->stack_asmcode, self->stack_code_len) == -1) {
+            return -1;
+        }
+        self->stack_code_len = 0;
+    }
+    memcpy(&self->stack_asmcode[self->stack_code_len], buf, buf_str_len);
+    self->stack_code_len += buf_str_len;
     return 0;
 }
