@@ -10,11 +10,14 @@ enum InstructionKind {
     IRK_Div,
     IRK_Mov,
     IRK_Ret,
+
+    IRK_Label,
 };
 
 enum InstructionType {
     IRT_I64,
     IRT_I32,
+    IRT_FUNC,
 };
 
 

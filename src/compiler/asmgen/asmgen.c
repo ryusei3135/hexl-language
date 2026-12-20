@@ -1,0 +1,68 @@
+#include "asmgen.h"
+
+
+int init_asmgen(struct AsmGen* asmgen, enum EmitAsmKind kind) {
+    if (asmgen == NULL) {
+        return -1;
+    }
+
+    asmgen->emit_kind = kind;
+    asmgen->asm_code = (char*)malloc(sizeof(char) * INIT_MALLOC_MEM_LEN);
+    if (asmgen->asm_code == NULL) {
+        asmgen->asm_code_len = 0;
+        asmgen->asm_code_cap = 0;
+        asmgen->stack_code_len = 0;
+        return -1;
+    }
+
+    asmgen->asm_code_cap = INIT_MALLOC_MEM_LEN;
+    asmgen->asm_code_len = 0;
+    asmgen->stack_code_len = 0;
+    asmgen->asm_code[0] = '\0';
+    return 0;
+}
+
+void del_asmgen(struct AsmGen* self) {
+    if (self == NULL) {
+        return;
+    }
+    free(self->asm_code);
+    self->asm_code = NULL;
+    self->asm_code_len = 0;
+    self->asm_code_cap = 0;
+    self->stack_code_len = 0;
+}
+
+
+// asm_code(生成したアセンブリコード)に文字列を挿入する関数
+int push_asmcode(struct AsmGen* self, const char* push_code, const uint32_t len) {
+    if (self == NULL || self->asm_code == NULL ||
+        (len > 0 && push_code == NULL) ||
+        (size_t)len > SIZE_MAX - self->asm_code_len - 1) {
+        return -1;
+    }
+
+    const size_t required = self->asm_code_len + (size_t)len + 1;
+    size_t new_cap = self->asm_code_cap;
+    while (new_cap < required) {
+        if (new_cap > SIZE_MAX / 2) {
+            new_cap = required;
+            break;
+        }
+        new_cap *= 2;
+    }
+
+    char* tmp = (char*)realloc(self->asm_code, sizeof(char) * new_cap);
+    if (tmp == NULL) {
+        return -1;
+    }
+    self->asm_code = tmp;
+
+    if (len > 0) {
+        memcpy(self->asm_code + self->asm_code_len, push_code, len);
+    }
+    self->asm_code_len = required - 1;
+    self->asm_code[self->asm_code_len] = '\0';
+    self->asm_code_cap = new_cap;
+    return 0;
+}

@@ -5,6 +5,7 @@
 #include "compiler/lex/lex.h"
 #include "parse.h"
 #include "ir.h"
+#include "asmgen.h"
 #include "debug/debug.h"
 
 
@@ -42,11 +43,15 @@ static int run(const char* src, size_t len) {
         return -1;
     }
     print_ir(&ir.ssa);
+    struct AsmGen asmgen;
+    init_asmgen(&asmgen, X86_64);
+    convert_ssa_to_asmcode(&asmgen, &ir.ssa);
 
     // メモリを解放
     lex_del();
     del_str_table();
     del_IR(&ir);
+    del_asmgen(&asmgen);
     del_parser(&parser_data);
     return 0;
 }
