@@ -9,6 +9,15 @@
 #include "debug/debug.h"
 
 
+static int write_asm_code(struct AsmGen* result) {
+    FILE *fp = fopen("a.s", "w");
+    if (fp == NULL) return 1;
+    // 配列の要素5個分をまとめて書き込む
+    fwrite(result->asm_code, sizeof(char), result->asm_code_len, fp);
+    fclose(fp);
+    return 0;
+}
+
 static int run(const char* src, size_t len) {
     if (lexer(src, len) == -1) {
         return -1;
@@ -46,6 +55,8 @@ static int run(const char* src, size_t len) {
     struct AsmGen asmgen;
     init_asmgen(&asmgen, X86_64);
     convert_ssa_to_asmcode(&asmgen, &ir.ssa);
+
+    write_asm_code(&asmgen);
 
     // メモリを解放
     lex_del();
