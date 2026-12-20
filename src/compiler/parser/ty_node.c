@@ -39,16 +39,15 @@ NodeIdx parse_ty_node(struct Parser* self) {
     }
 
     const int base_ty_idx = push_nodes(&self->nodes, TyName, ty_name_idx, 0);
-    struct {
-        int ptr_count;
-    } ty_info;
+    // ポインタの数を数える
+    int ptr_count = 0;
 
     do {
         const struct Tkn* t = next_tkn(self);
 
         switch (t->kind) {
             case TK_Asterisk:
-                ty_info.ptr_count++;
+                ptr_count++;
                 break;
             case TK_CONTR:
                 CONTR_OR_OWNER(ContrTy);
@@ -56,8 +55,8 @@ NodeIdx parse_ty_node(struct Parser* self) {
                 CONTR_OR_OWNER(OwnerTy);
             default:
                 // ポインタのカウントがあるので、ポインタの型を生成
-                if (ty_info.ptr_count) {
-                    return push_nodes(&self->nodes, Ptr, base_ty_idx, ty_info.ptr_count);
+                if (ptr_count) {
+                    return push_nodes(&self->nodes, Ptr, base_ty_idx, ptr_count);
                 }
                 return base_ty_idx;
         }
