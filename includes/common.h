@@ -24,6 +24,9 @@ extern struct StrTable str_table;
 
 typedef unsigned int NodeIdx;
 
+
+#define INIT_MALLOC_MEM_LEN (16)
+
 #define LOG_ERR(fmt, ...) \
     fprintf(stderr, "[%s:%d (%s)] " fmt "\n", __FILE__, __LINE__, __func__, ##__VA_ARGS__)
 

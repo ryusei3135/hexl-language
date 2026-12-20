@@ -3,8 +3,6 @@
 #include "common.h"
 
 
-#define INIT_MALLOC_MEM_LEN (16)
-
 
 enum NodeKind: char {
     NumLiteral,

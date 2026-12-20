@@ -4,6 +4,7 @@
 #include "parse.h"
 #include "compiler/lex/lex.h"
 #include "parse.h"
+#include "ir.h"
 #include "debug/debug.h"
 
 
@@ -22,16 +23,15 @@ static int run(const char* src, size_t len) {
 
     parser(&parser_data);
     print_nodes(&parser_data.nodes);
-    // for (int i = 0; i < lex_tkns_len(); i++) {
-    //     if (t[i].val_idx >= 0) {
-    //         printf("%-10s \"%s\"\n", TK_NAME[t[i].kind], str_table_get(t[i].val_idx));
-    //     }
-    //     else {
-    //         printf("%s\n", TK_NAME[t[i].kind]);
-    //     }
-    // }
+
+    struct IR ir;
+    // irを初期化 IRの処理が終わるまで、nodeなどのメモリは解放してはいけない
+    init_IR(&ir, &parser_data.nodes, &parser_data.scopes);
+
+    // メモリを解放
     lex_del();
     del_str_table();
+    del_IR(&ir);
     del_parser(&parser_data);
     return 0;
 }

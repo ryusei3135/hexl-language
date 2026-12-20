@@ -23,7 +23,6 @@ int init_parser(struct Parser* self, const struct Tkn* tkns, const size_t tkns_l
 void del_parser(struct Parser* self) {
     self->tkns_len = 0;
     self->idx = 0;
-    del_nodes(&self->nodes);
 }
 
 
