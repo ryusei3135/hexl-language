@@ -1,6 +1,6 @@
 #include "debug.h"
 #include "node.h"
-
+#include "ssa.h"
 
 
 static const char* node_kind_name(enum NodeKind kind) {
@@ -23,6 +23,26 @@ static const char* node_kind_name(enum NodeKind kind) {
         case ContrTy: return "ContrTy";
         case OwnerTy: return "OwnerTy";
         default: return "Unknown";
+    }
+}
+
+static const char* instruction_kind_name(enum InstructionKind kind) {
+    switch (kind) {
+        case IRK_Add: return "add";
+        case IRK_Sub: return "sub";
+        case IRK_Mul: return "mul";
+        case IRK_Div: return "div";
+        case IRK_Mov: return "mov";
+        case IRK_Ret: return "ret";
+        default: return "unknown";
+    }
+}
+
+static const char* instruction_type_name(enum InstructionType type) {
+    switch (type) {
+        case IRT_I64: return "i64";
+        case IRT_I32: return "i32";
+        default: return "unknown";
     }
 }
 
@@ -96,5 +116,38 @@ void print_nodes(const struct Nodes* nodes) {
             node_kind_name(nodes->kind[i]),
             nodes->left[i],
             nodes->right[i]);
+    }
+}
+
+void print_ir(const struct Instructions* instructions) {
+    for (uint32_t i = 0; i < instructions->ir_len; i++) {
+        const char* kind = instruction_kind_name(instructions->kinds[i]);
+        const char* type = instruction_type_name(instructions->types[i]);
+        const NodeIdx value = instructions->val_idx[i];
+        const NodeIdx left = instructions->left_idx[i];
+        const NodeIdx right = instructions->right_idx[i];
+
+        switch (instructions->kinds[i]) {
+            case IRK_Mov: {
+                const char* literal = str_table_get(left);
+                printf("IR[%u] v%u = %s.%s %s\n",
+                    i, value, kind, type, literal != NULL ? literal : "<invalid literal>");
+                break;
+            }
+            case IRK_Add:
+            case IRK_Sub:
+            case IRK_Mul:
+            case IRK_Div:
+                printf("IR[%u] v%u = %s.%s v%u, v%u\n",
+                    i, value, kind, type, left, right);
+                break;
+            case IRK_Ret:
+                printf("IR[%u] %s.%s v%u\n", i, kind, type, left);
+                break;
+            default:
+                printf("IR[%u] %s.%s val=%u left=%u right=%u\n",
+                    i, kind, type, value, left, right);
+                break;
+        }
     }
 }

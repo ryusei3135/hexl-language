@@ -23,7 +23,7 @@ static int run(const char* src, size_t len) {
 
     parser(&parser_data);
     // print_nodes(&parser_data.nodes);
-    print_func_node(&parser_data.func_nodes, &parser_data.nodes);
+    // print_func_node(&parser_data.func_nodes, &parser_data.nodes);
 
     struct IR ir;
     // irを初期化 IRの処理が終わるまで、nodeなどのメモリは解放してはいけない
@@ -41,6 +41,7 @@ static int run(const char* src, size_t len) {
         del_parser(&parser_data);
         return -1;
     }
+    print_ir(&ir.ssa);
 
     // メモリを解放
     lex_del();
