@@ -13,7 +13,6 @@ int init_scopes(struct Scopes* self) {
     if (self == NULL) {
         return -1;
     }
-    del_scopes(self);
     self->idxs = MALLOC_NODE_IDX;
     if (self->idxs == NULL) {
         return -1;
