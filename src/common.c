@@ -15,8 +15,8 @@ struct StrTable str_table;
 // テーブルを初期化する関数
 int init_str_table(void) {
     del_str_table();
-    str_table.table_start = (int*)malloc(sizeof(int) * INIT_MAP_LEN);
-    str_table.val_len = (int*)malloc(sizeof(int) * INIT_MAP_LEN);
+    str_table.table_start = (uint32_t*)malloc(sizeof(uint32_t) * INIT_MAP_LEN);
+    str_table.val_len = (uint32_t*)malloc(sizeof(uint32_t) * INIT_MAP_LEN);
     if (str_table.table_start == NULL || str_table.val_len == NULL) {
         del_str_table();
         return -1;
@@ -35,29 +35,29 @@ void del_str_table(void) {
 }
 
 // テーブルに新しく文字列を追加する関数
-int push_str_table(const char* val, int len) {
-    if (len < 0 || (len > 0 && val == NULL) ||
+int push_str_table(const char* val, uint32_t len) {
+    if ((len > 0 && val == NULL) ||
         str_table.table_start == NULL || str_table.val_len == NULL ||
-        len == INT_MAX || str_table.str_len > INT_MAX - len - 1) {
+        len == UINT_MAX || str_table.str_len > UINT_MAX - len - 1) {
         return -1;
     }
 
     // mapのメモリを拡張
     if (str_table.map_len == str_table.map_cap) {
         // 溢れたらエラーを返す
-        if (str_table.map_cap > INT_MAX - INIT_MAP_LEN) {
+        if (str_table.map_cap > UINT_MAX - INIT_MAP_LEN) {
             return -1;
         }
-        int new_cap = str_table.map_cap + INIT_MAP_LEN;
-        int* new_table_start = (int*)realloc(
-            str_table.table_start, sizeof(int) * (size_t)new_cap);
+        uint32_t new_cap = str_table.map_cap + INIT_MAP_LEN;
+        uint32_t* new_table_start = (uint32_t*)realloc(
+            str_table.table_start, sizeof(uint32_t) * (size_t)new_cap);
         if (new_table_start == NULL) {
             return -1;
         }
         str_table.table_start = new_table_start;
 
-        int* new_val_len = (int*)realloc(
-            str_table.val_len, sizeof(int) * (size_t)new_cap);
+        uint32_t* new_val_len = (uint32_t*)realloc(
+            str_table.val_len, sizeof(uint32_t) * (size_t)new_cap);
         if (new_val_len == NULL) {
             return -1;
         }
@@ -66,7 +66,7 @@ int push_str_table(const char* val, int len) {
     }
 
     // 文字列のメモリを拡張
-    int new_str_len = str_table.str_len + len + 1;
+    uint32_t new_str_len = str_table.str_len + len + 1;
     char* new_str = (char*)realloc(str_table.str, (size_t)new_str_len);
     if (new_str == NULL) {
         return -1;
@@ -74,7 +74,7 @@ int push_str_table(const char* val, int len) {
     str_table.str = new_str;
 
     // メモリにコピー
-    int idx = str_table.map_len;
+    uint32_t idx = str_table.map_len;
     str_table.table_start[idx] = str_table.str_len;
     str_table.val_len[idx] = len;
     if (len > 0) {
@@ -88,8 +88,8 @@ int push_str_table(const char* val, int len) {
 }
 
 // 文字列を取得
-const char* str_table_get(int idx) {
-    if (idx < 0 || idx >= str_table.map_len) {
+const char* str_table_get(NodeIdx idx) {
+    if (idx >= str_table.map_len) {
         return NULL;
     }
     return str_table.str + str_table.table_start[idx];

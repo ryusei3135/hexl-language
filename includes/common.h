@@ -8,14 +8,14 @@
 
 struct StrTable {
     char* str;
-    int str_len;
+    uint32_t str_len;
     // table_startとval_lenの要素数
-    int map_len;
-    int map_cap;
+    uint32_t map_len;
+    uint32_t map_cap;
     // 各文字列の開始位置
-    int* table_start;
+    uint32_t* table_start;
     // 各文字列の長さ（終端 NUL を含まない）
-    int* val_len;
+    uint32_t* val_len;
 };
 
 
@@ -29,5 +29,5 @@ typedef unsigned int NodeIdx;
 
 int init_str_table(void);
 void del_str_table(void);
-int push_str_table(const char* val, int len);
-const char* str_table_get(int idx);
+int push_str_table(const char* val, uint32_t len);
+const char* str_table_get(NodeIdx idx);

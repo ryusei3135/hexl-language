@@ -44,8 +44,9 @@ int parse_scope_expr(struct Parser* self) {
                         }
                         advance_tkn(self);
                         NodeIdx val_idx = parse_expr_add(self);
-                        int def_idx = push_nodes(&self->nodes, DefVar, name_idx, ty_idx);
-                        int result = push_nodes(&self->nodes, DefAllVar, def_idx, val_idx);
+                        const int def_idx = push_nodes(&self->nodes, DefVar, name_idx, ty_idx);
+                        // 変数の型と名前のセットと、値のidxがセットになったノード
+                        const int result = push_nodes(&self->nodes, DefAllVar, def_idx, val_idx);
 
                         if (push_scopes(&self->scopes, (NodeIdx)result) == -1) {
                             return -1;
