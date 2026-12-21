@@ -30,15 +30,25 @@ int convert_ssa_to_asmcode(
             case IRK_Sub:
             case IRK_Mul:
             case IRK_Div:
-                assemble_calcul_asmcode(ir, i);
+                if (assemble_calcul_asmcode(ir, i) == -1)
+                    return -1;
+                push_asmcode_to_stack(self);
                 break;
             case IRK_Mov:
                 assemble_mov_asmcode(ir, i);
+                push_asmcode_to_stack(self);
+                break;
+            case IRK_Ret:
+                assemble_one_operand_asmcode(ir, i);
+                push_asmcode_to_stack(self);
                 break;
             default:
-                LOG_ERR("mada");
+                LOG_ERR("mada %d", ir->kinds[i]);
         }
     }
+
+    push_asmcode_to_heap(self, self->asm_code, self->stack_code_len);
+    printf("書き込み %s\n\n\n%s\n", self->asm_code, self->stack_asmcode);
 
     return 0;
 }

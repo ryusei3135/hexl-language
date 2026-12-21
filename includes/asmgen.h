@@ -76,5 +76,7 @@ int bind_reg_to_val_idx(NodeIdx val_idx);
 int find_reg_idx_by_val_idx(NodeIdx val_idx);
 
 // x64/get_x64_fmt.c
+const char* get_x64_mnemonic_txt(enum InstructionKind mnemo);
 const char* get_x64_calcul_fmt();
 const char* get_x64_register_txt(NodeIdx reg_number, enum OpSize size);
+const char* get_x64_mov_fmt();

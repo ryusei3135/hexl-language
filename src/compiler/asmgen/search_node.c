@@ -8,6 +8,9 @@
 
 /// 探索先の種類を調べる
 enum OperandKind search_node_is_val(const struct Instructions* ir, const NodeIdx idx) {
+    if ((int)idx == -1) {
+        LOG_ERR("不正な値が入力されました、idx = %d", idx);
+    }
     switch (ir->kinds[idx]) {
         case IRK_ConstNum:
             return OK_ConstNum;
