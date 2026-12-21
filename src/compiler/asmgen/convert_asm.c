@@ -47,8 +47,8 @@ int convert_ssa_to_asmcode(
         }
     }
 
-    push_asmcode_to_heap(self, self->asm_code, self->stack_code_len);
-    printf("書き込み %s\n\n\n%s\n", self->asm_code, self->stack_asmcode);
+    push_asmcode_to_heap(self, self->stack_asmcode, self->stack_code_len);
+    printf("書き込み:\n %s\n\n", self->asm_code);
 
     return 0;
 }

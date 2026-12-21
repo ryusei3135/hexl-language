@@ -124,7 +124,6 @@ int push_asmcode_to_heap(struct AsmGen* self, const char* push_code, StrLen len)
     self->asm_code = tmp;
 
     if (len > 0) {
-        printf("%d\n", self->asm_code_len);
         memcpy((self->asm_code + self->asm_code_len), push_code, len);
     }
     self->asm_code_len = required - 1;
