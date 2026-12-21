@@ -29,7 +29,20 @@ NodeIdx parse_ty_node(struct Parser* self) {
     int ty_name_idx = -1;
     
     // 型の名前を取得 `ident`出ないならコンパイルエラー
+    // `[`ならスタックに配置する型
     switch (now_tkn->kind) {
+        // `[]`で型が囲まれているならスタックに配置する型
+        case TK_LBracket:
+            advance_tkn(self);
+            const NodeIdx idx = parse_ty_node(self);
+
+            if (current_tkn(self)->kind == TK_RBracket) {
+                advance_tkn(self);
+                return push_nodes(&self->nodes, Ptr, idx, 0);
+            } else {
+                LOG_ERR("構文エラー");
+            }
+            break;
         case TK_Ident:
             ty_name_idx = now_tkn->val_idx;
             break;

@@ -6,7 +6,7 @@
 #include "ssa.h"
 
 
-static int gen_expr(struct IR* ir, const NodeIdx node_idx, NodeIdx* out_value) {
+static int gen_expr(struct IR* ir, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx* out_value) {
     const struct Nodes* nodes = ir->nodes;
     if (node_idx >= (NodeIdx)nodes->node_len) {
         LOG_ERR("IR生成中に無効なノードidxを参照しました: %u", node_idx);
@@ -29,12 +29,12 @@ static int gen_expr(struct IR* ir, const NodeIdx node_idx, NodeIdx* out_value) {
         return 0;
     }
 
-    enum InstructionKind instruction_kind;
+    enum InstructionKind ik;
     switch (nodes->kind[node_idx]) {
-        case Add: instruction_kind = IRK_Add; break;
-        case Sub: instruction_kind = IRK_Sub; break;
-        case Mul: instruction_kind = IRK_Mul; break;
-        case Div: instruction_kind = IRK_Div; break;
+        case Add: ik = IRK_Add; break;
+        case Sub: ik = IRK_Sub; break;
+        case Mul: ik = IRK_Mul; break;
+        case Div: ik = IRK_Div; break;
         default:
             LOG_ERR("IR生成に対応していないノードです: %d", nodes->kind[node_idx]);
             return -1;
@@ -42,8 +42,8 @@ static int gen_expr(struct IR* ir, const NodeIdx node_idx, NodeIdx* out_value) {
 
     NodeIdx left_value;
     NodeIdx right_value;
-    if (gen_expr(ir, nodes->left[node_idx], &left_value) == -1 ||
-        gen_expr(ir, nodes->right[node_idx], &right_value) == -1) {
+    if (gen_expr(ir, ty_idx, nodes->left[node_idx], &left_value) == -1 ||
+        gen_expr(ir, ty_idx, nodes->right[node_idx], &right_value) == -1) {
         return -1;
     }
     if (ir->val_idx_count == UINT32_MAX) {
@@ -53,7 +53,7 @@ static int gen_expr(struct IR* ir, const NodeIdx node_idx, NodeIdx* out_value) {
 
     const NodeIdx value = ir->val_idx_count;
     if (push_ssa_ir(
-            &ir->ssa, instruction_kind, IRT_I32,
+            &ir->ssa, ik, IRT_I32,
             value, left_value, right_value) == -1) {
         LOG_ERR("IR命令の追加に失敗しました");
         return -1;
@@ -80,16 +80,16 @@ static int gen_scope_expr(struct IR* ir, const NodeIdx scope_node_idx) {
     }
 
     for (NodeIdx idx = start; idx < start + len; idx++) {
-        const NodeIdx statement_idx = ir->scopes->idxs[idx];
-        if (statement_idx >= (NodeIdx)nodes->node_len) {
-            LOG_ERR("スコープ内に無効なノードidxがあります: %u", statement_idx);
+        const NodeIdx stmt_idx = ir->scopes->idxs[idx];
+        if (stmt_idx >= (NodeIdx)nodes->node_len) {
+            LOG_ERR("スコープ内に無効なノードidxがあります: %u", stmt_idx);
             return -1;
         }
 
         NodeIdx result;
-        switch (nodes->kind[statement_idx]) {
+        switch (nodes->kind[stmt_idx]) {
             case Return:
-                if (gen_expr(ir, nodes->left[statement_idx], &result) == -1) {
+                if (gen_expr(ir, 0, nodes->left[stmt_idx], &result) == -1) {
                     return -1;
                 }
                 if (push_ssa_ir(
@@ -99,13 +99,13 @@ static int gen_scope_expr(struct IR* ir, const NodeIdx scope_node_idx) {
                 }
                 break;
             case DefAllVar:
-                if (gen_expr(ir, nodes->right[statement_idx], &result) == -1) {
+                if (gen_expr(ir, nodes->left[stmt_idx], nodes->right[stmt_idx], &result) == -1) {
                     return -1;
                 }
                 break;
             default:
                 LOG_ERR("IR生成に対応していない文ノードです: %d",
-                    nodes->kind[statement_idx]);
+                    nodes->kind[stmt_idx]);
                 return -1;
         }
     }

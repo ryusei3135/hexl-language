@@ -17,6 +17,8 @@ enum TknKind {
     TK_Equal,
     TK_Slash,
     TK_Comma,
+    TK_LBracket,
+    TK_RBracket,
 
     TK_RET,
     TK_OWNER,
@@ -27,7 +29,9 @@ enum TknKind {
 static const char *const TK_NAME[] = {
     "StrLiteral", "NumLiteral", "Ident", "LParen", "RParen",
     "Colon", "LBrace", "RBrace", "Asterisk", "Plus", "Minus", 
-    "Equal", "Slash", "Comma", "RET", "owner", "contr"
+    "Equal", "Slash", "Comma", "LBracket", "RBracket", 
+    
+    "RET", "owner", "contr"
 };
 
 struct Tkn {

@@ -18,11 +18,6 @@ static void del_instructions(struct Instructions* ir) {
 
 
 static int init_instructions(struct Instructions* ir) {
-    ir->kinds = NULL;
-    ir->types = NULL;
-    ir->val_idx = NULL;
-    ir->left_idx = NULL;
-    ir->right_idx = NULL;
     ir->ir_len = 0;
     ir->ir_cap = 0;
     ir->kinds = (enum InstructionKind*)malloc(sizeof(enum InstructionKind) * INIT_MALLOC_MEM_LEN);
@@ -128,6 +123,8 @@ int init_IR(struct IR* ir, struct Nodes* n, struct Scopes* s, struct FuncNodes* 
     ir->nodes = n;
     ir->scopes = s;
     ir->func_nodes = f;
+    ir->val_idx_count = 0;
+    // スコープ内で使うスタックを数える
     ir->val_idx_count = 0;
     return 0;
 }

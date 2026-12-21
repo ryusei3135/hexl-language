@@ -15,11 +15,13 @@ enum InstructionKind {
     // valにidx
     IRK_ConstNum,
     IRK_END_FUNC,
+    IRK_Mem,
 };
 
 enum InstructionType {
     IRT_I64,
     IRT_I32,
+    IRT_STACK,
     IRT_FUNC,
 };
 
