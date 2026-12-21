@@ -14,6 +14,8 @@
 // 6. 1dst
 static const char* calcul_fmt = "mov%c %s, %s\n%s %s, %s\n";
 static const char* mov_fmt = "mov%c %s, %s\n";
+static const char* reg_fmt = "%%%s";
+static char reg_buf[16];
 
 
 const char* get_x64_register_txt(NodeIdx reg_number, enum OpSize size) {
@@ -22,7 +24,8 @@ const char* get_x64_register_txt(NodeIdx reg_number, enum OpSize size) {
         return NULL;
     }
 
-    return x64_register_map[size][reg_number];
+    snprintf(reg_buf, sizeof(char)*16, reg_fmt, x64_register_map[size][reg_number]);
+    return reg_buf;
 }
 
 const char* get_x64_mnemonic_txt(enum InstructionKind mnemo) {

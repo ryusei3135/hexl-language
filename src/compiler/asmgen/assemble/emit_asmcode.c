@@ -31,13 +31,16 @@ void assemble_mov_asmcode(const struct Instructions* ir, const NodeIdx idx) {
     int dst_reg = bind_reg_to_val_idx(idx);
 
     // オペランドを作成する
-    switch (ir->left_idx[idx]) {
+    switch (ir->types[idx]) {
         case IRT_I32:
-        case IRT_I64: {
-            const char* src = make_operand(ir, ir->left_idx[idx]);
+        case IRT_I64:
+            fmt_numliteral_val(ir->left_idx[idx]);
+            const char* src = copy_buf_since_saved_len();
             const char* dst = get_x64_register_txt(dst_reg, convert_irtype_to_opsize(ir->types[idx]));
             append_buf_format(two_operand_fmt, mnemo, src, dst);
-        }
+            break;
+        default:
+            LOG_ERR("未対応の種類: %d\n", ir->kinds[idx]);
     }
 }
 

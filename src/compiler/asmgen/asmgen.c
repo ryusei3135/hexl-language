@@ -44,6 +44,7 @@ void save_buf_len(void) {
     saved_buf_len = buf_len;
 }
 
+// コピーしたら、buf_lenも前の状態に戻す
 char* copy_buf_since_saved_len(void) {
     if (saved_buf_len < 0 || saved_buf_len > buf_len) {
         LOG_ERR("保存したbuf_lenが現在の長さを超えています");
@@ -59,6 +60,7 @@ char* copy_buf_since_saved_len(void) {
 
     memcpy(copy, buf + saved_buf_len, copy_len);
     copy[copy_len] = '\0';
+    buf_len = saved_buf_len;
     return copy;
 }
 
