@@ -1,6 +1,9 @@
 #include "reg_alloc.h"
 
 
+struct RegAllocator reg_alloc = {0};
+
+
 // `RegAllocator`の初期化
 void init_reg_allocator(int reg_room_len) {
     // レジスタをすべて使用可能にする

@@ -19,7 +19,7 @@ struct RegAllocator {
 };
 
 
-static struct RegAllocator reg_alloc;
+extern struct RegAllocator reg_alloc;
 
 // reg_alloc.c
 void init_reg_allocator(int reg_room_len);

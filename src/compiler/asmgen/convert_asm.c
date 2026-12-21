@@ -17,7 +17,6 @@ int convert_ssa_to_asmcode(
     struct AsmGen* self,
     const struct Instructions* ir
 ) {
-    // 使えるレジスタを設定
     init_reg_allocator(16);
 
     for (uint32_t i = 0; i < ir->ir_len; i++) {

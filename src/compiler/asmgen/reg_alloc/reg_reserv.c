@@ -41,6 +41,7 @@ int bind_reg_to_val_idx(NodeIdx val_idx) {
         return -1;
     } else {
         reg_alloc.reg_idx_bind[reg] = val_idx;
+        reg_alloc.reg_room[reg] = RS_InUsed;
     }
     return reg;
 }
