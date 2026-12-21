@@ -30,15 +30,18 @@ int convert_ssa_to_asmcode(
             case IRK_Sub:
             case IRK_Mul:
             case IRK_Div:
+                push_space_for_buf();
                 if (assemble_calcul_asmcode(ir, i) == -1)
                     return -1;
                 push_asmcode_to_stack(self);
                 break;
             case IRK_Mov:
+                push_space_for_buf();
                 assemble_mov_asmcode(ir, i);
                 push_asmcode_to_stack(self);
                 break;
             case IRK_Ret:
+                push_space_for_buf();
                 assemble_one_operand_asmcode(ir, i);
                 push_asmcode_to_stack(self);
                 break;

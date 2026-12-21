@@ -32,8 +32,11 @@ char convert_irtype_to_suffix(const enum InstructionType s) {
 
 // 戻り値に生成した文字列の長さを返す
 // 自動で、bufに積む
-void fmt_attach_size_to_mnemo(enum InstructionKind mnemo, const enum InstructionType s) {
-    append_buf_format("%s%c", x64_mnemonic_map[mnemo], convert_irtype_to_suffix(s));
+int fmt_attach_size_to_mnemo(enum InstructionKind mnemo, const enum InstructionType s) {
+    if (append_buf_format("%s%c", x64_mnemonic_map[mnemo], convert_irtype_to_suffix(s)) == -1) {
+        return -1;
+    }
+    return 0;
 }
 
 // 生成したものを変えす

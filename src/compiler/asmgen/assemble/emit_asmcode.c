@@ -27,7 +27,10 @@ static const char* make_operand(const struct Instructions* ir, const NodeIdx idx
 
 void assemble_mov_asmcode(const struct Instructions* ir, const NodeIdx idx) {
     save_buf_len();
-    const char* mnemo = get_fmt_attach_size_to_mnemo(ir->kinds[idx], ir->types[idx]);
+    if (fmt_attach_size_to_mnemo(ir->kinds[idx], ir->types[idx]) == -1) {
+        LOG_ERR("err");
+    }
+    const char* mnemo = copy_buf_since_saved_len();
     int dst_reg = bind_reg_to_val_idx(idx);
 
     // オペランドを作成する
@@ -47,8 +50,11 @@ void assemble_mov_asmcode(const struct Instructions* ir, const NodeIdx idx) {
 // 計算系のアセンブリコードを出力
 int assemble_calcul_asmcode(const struct Instructions* ir, const NodeIdx idx) {
     save_buf_len();
-    const char* mnemo = get_fmt_attach_size_to_mnemo(ir->kinds[idx], ir->types[idx]);
-    push_space_for_buf();
+    if (fmt_attach_size_to_mnemo(ir->kinds[idx], ir->types[idx]) == -1) {
+        LOG_ERR("err");
+    }
+    
+    const char* mnemo = copy_buf_since_saved_len();
 
     switch (ir->types[idx]) {
         case IRT_I32:
@@ -80,6 +86,11 @@ int assemble_one_operand_asmcode(const struct Instructions* ir, const NodeIdx id
     if (dst_reg != 0) {
         char size_suffix = convert_irtype_to_suffix(ir->types[idx]);
         append_buf_format(get_x64_mov_fmt(), size_suffix, dst, result);
+    }
+
+    if (ir->kinds[idx] == IRK_Ret) {
+        append_buf_format("ret\n");
+        return 0;
     }
     append_buf_format(one_operand_fmt, get_x64_mnemonic_txt(ir->kinds[idx]), result);
     return 0;

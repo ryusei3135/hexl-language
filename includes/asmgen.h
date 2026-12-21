@@ -55,8 +55,6 @@ char* copy_buf_since_saved_len(void);
 // 文字列をスタックに移す、スタックから溢れたら、ヒープにコピーする
 int push_asmcode_to_stack(struct AsmGen* self);
 void push_space_for_buf();
-void push_comma_for_buf();
-void push_line_for_buf();
 
 // convert_asm.c
 int convert_ssa_to_asmcode(struct AsmGen* self,const struct Instructions* ir);
@@ -65,7 +63,7 @@ int convert_ssa_to_asmcode(struct AsmGen* self,const struct Instructions* ir);
 enum OpSize convert_irtype_to_opsize(const enum InstructionType s);
 char convert_irtype_to_suffix(const enum InstructionType s);
 
-void fmt_attach_size_to_mnemo(enum InstructionKind mnemo, const enum InstructionType s);
+int fmt_attach_size_to_mnemo(enum InstructionKind mnemo, const enum InstructionType s);
 const char* get_fmt_attach_size_to_mnemo(enum InstructionKind mnemo, const enum InstructionType s);
 void fmt_label_asmcode(const NodeIdx name_idx);
 void fmt_numliteral_val(const NodeIdx idx);

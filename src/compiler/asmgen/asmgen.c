@@ -158,28 +158,5 @@ int push_asmcode_to_stack(struct AsmGen* self) {
 }
 
 void push_space_for_buf() {
-    if (buf_len + 1 >= BUF_SIZE) {
-        LOG_ERR("bufがあふれた");
-        return;
-    }
-    buf[buf_len++] = ' ';
-    buf[buf_len] = '\0';
-}
-
-void push_comma_for_buf() {
-    if (buf_len + 1 >= BUF_SIZE) {
-        LOG_ERR("bufがあふれた");
-        return;
-    }
-    buf[buf_len++] = ',';
-    buf[buf_len] = '\0';
-}
-
-void push_line_for_buf() {
-    if (buf_len + 1 >= BUF_SIZE) {
-        LOG_ERR("bufがあふれた");
-        return;
-    }
-    buf[buf_len++] = '\n';
-    buf[buf_len] = '\0';
+    append_buf_format("   ");
 }

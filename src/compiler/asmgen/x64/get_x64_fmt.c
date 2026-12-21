@@ -12,7 +12,7 @@
 // 4. 演算のニーモニック
 // 5. 3src
 // 6. 1dst
-static const char* calcul_fmt = "mov%c %s, %s\n%s %s, %s\n";
+static const char* calcul_fmt = "mov%c %s, %s\n   %s %s, %s\n";
 static const char* mov_fmt = "mov%c %s, %s\n";
 static const char* reg_fmt = "%%%s";
 static char reg_buf[16];
