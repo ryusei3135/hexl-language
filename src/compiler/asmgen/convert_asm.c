@@ -22,22 +22,24 @@ int convert_ssa_to_asmcode(
 
     for (uint32_t i = 0; i < ir->ir_len; i++) {
         switch (ir->kinds[i]) {
-            case IRK_Label: {
+            case IRK_Label:
                 save_buf_len();
                 fmt_label_asmcode(ir->left_idx[i]);
                 push_asmcode_to_stack(self);
-            }
+                break;
             case IRK_Add:
             case IRK_Sub:
             case IRK_Mul:
-            case IRK_Div: {
+            case IRK_Div:
                 assemble_calcul_asmcode(ir, i);
-            }
-            case IRK_Mov: {
+                break;
+            case IRK_Mov:
                 assemble_mov_asmcode(ir, i);
-            }
+                break;
             default:
-                continue;
+                LOG_ERR("mada");
         }
     }
+
+    return 0;
 }

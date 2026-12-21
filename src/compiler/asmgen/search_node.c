@@ -8,7 +8,7 @@
 
 /// 探索先の種類を調べる
 enum OperandKind search_node_is_val(const struct Instructions* ir, const NodeIdx idx) {
-    switch (ir->types[idx]) {
+    switch (ir->kinds[idx]) {
         case IRK_ConstNum:
             return OK_ConstNum;
         case IRK_Add:
