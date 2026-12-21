@@ -56,3 +56,8 @@ StrLen fmt_numliteral_val(const NodeIdx idx) {
     snprintf(buf, sizeof(char) * BUF_SIZE, "$%s", value);
     ADVANCE_BUF_LEN
 }
+
+StrLen fmt_register(const char* reg_txt) {
+    snprintf(buf, sizeof(char) * BUF_SIZE, "%%%s", reg_txt);
+    ADVANCE_BUF_LEN;
+}

@@ -48,7 +48,9 @@ void del_asmgen(struct AsmGen* asmgen);
 int push_asmcode_to_heap(struct AsmGen* self, const char* push_code, StrLen len);
 // 文字列をスタックに移す、スタックから溢れたら、ヒープにコピーする
 int push_asmcode_to_stack(struct AsmGen* self);
-
+void push_space_for_buf();
+void push_comma_for_buf();
+void push_line_for_buf();
 
 // convert_asm.c
 int convert_ssa_to_asmcode(struct AsmGen* self,const struct Instructions* ir);
@@ -57,3 +59,4 @@ int convert_ssa_to_asmcode(struct AsmGen* self,const struct Instructions* ir);
 StrLen fmt_attach_size_to_mnemo(enum InstructionKind mnemo, const enum InstructionType s);
 StrLen fmt_label_asmcode(const NodeIdx name_idx);
 StrLen fmt_numliteral_val(const NodeIdx idx);
+StrLen fmt_register(const char* reg_txt);

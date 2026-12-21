@@ -10,6 +10,7 @@
 
 #include "x64/x64.h"
 #include "reg_alloc/reg_alloc.h"
+#include "assemble/assemble.h"
 
 
 int convert_ssa_to_asmcode(
