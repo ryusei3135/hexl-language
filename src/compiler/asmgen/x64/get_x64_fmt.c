@@ -39,3 +39,11 @@ const char* get_x64_calcul_fmt() {
 const char* get_x64_mov_fmt() {
     return mov_fmt;
 }
+
+const char* stack_frame_start() {
+    return "    pushq %%rbp\n    movq %%rsp, %%rbp\n    subq %s, %%rsp\n";
+}
+
+const char* stack_frame_end() {
+    return "    leave\n";
+}

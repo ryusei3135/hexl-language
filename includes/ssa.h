@@ -14,6 +14,7 @@ enum InstructionKind {
     IRK_Label,
     // valにidx
     IRK_ConstNum,
+    IRK_END_FUNC,
 };
 
 enum InstructionType {
