@@ -51,7 +51,7 @@ int bind_reg_to_val_idx(NodeIdx val_idx) {
 int find_reg_idx_by_val_idx(NodeIdx val_idx) {
     for (int idx = 0; idx < reg_alloc.reg_room_len; idx++) {
         if (reg_alloc.reg_idx_bind[idx] == (int)val_idx) {
-            return reg_alloc.reg_room[idx];
+            return idx;
         }
     }
 

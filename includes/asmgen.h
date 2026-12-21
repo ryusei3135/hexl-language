@@ -42,7 +42,11 @@ extern int buf_len;
 
 
 // search_node.c
-enum OperandKind search_node_is_val(const struct Instructions* ir, const NodeIdx idx);
+enum OperandKind search_node_is_val(
+    const struct Instructions* ir,
+    const NodeIdx idx,
+    NodeIdx* instruction_idx
+);
 
 // asmgen.c
 int init_asmgen(struct AsmGen* asmgen, enum EmitAsmKind kind);

@@ -6,22 +6,40 @@
 #include "ssa.h"
 
 
-/// 探索先の種類を調べる
-enum OperandKind search_node_is_val(const struct Instructions* ir, const NodeIdx idx) {
-    if ((int)idx == -1) {
-        LOG_ERR("不正な値が入力されました、idx = %d", idx);
+/// 値 ID から定義命令を探し、その種類を調べる
+enum OperandKind search_node_is_val(
+    const struct Instructions* ir,
+    const NodeIdx idx,
+    NodeIdx* instruction_idx
+) {
+    if (idx == UINT32_MAX) {
+        LOG_ERR("不正な値が入力されました、idx = %u", idx);
+        exit(1);
     }
-    switch (ir->kinds[idx]) {
-        case IRK_ConstNum:
-            return OK_ConstNum;
-        case IRK_Add:
-        case IRK_Sub:
-        case IRK_Mul:
-        case IRK_Div:
-        case IRK_Mov:
-            return OK_Idx;
-        default:
-            LOG_ERR("無効な種類 %d: idx -> %d", ir->kinds[idx], idx);
-            exit(1);
+
+    for (NodeIdx i = 0; i < ir->ir_len; i++) {
+        if (ir->val_idx[i] != idx) {
+            continue;
+        }
+
+        switch (ir->kinds[i]) {
+            case IRK_ConstNum:
+                *instruction_idx = i;
+                return OK_ConstNum;
+            case IRK_Mov:
+                *instruction_idx = i;
+                return OK_ConstNum;
+            case IRK_Add:
+            case IRK_Sub:
+            case IRK_Mul:
+            case IRK_Div:
+                *instruction_idx = i;
+                return OK_Idx;
+            default:
+                break;
+        }
     }
+
+    LOG_ERR("値の定義が見つかりません: idx -> %u", idx);
+    exit(1);
 }
