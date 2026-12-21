@@ -121,7 +121,7 @@ int gen_ssa_ir(struct IR* ir) {
 
     for (uint32_t i = 0; i < ir->func_nodes->node_len; i++) {
         // ラベルを生成
-        push_ssa_ir(&ir->ssa, IRK_Label, IRT_FUNC, 0, ir->func_nodes->func_name_idx[i], 0);
+        int stack_frame_idx = push_ssa_ir(&ir->ssa, IRK_Label, IRT_FUNC, 0, ir->func_nodes->func_name_idx[i], 0);
         
         if (gen_scope_expr(ir, ir->func_nodes->body_start[i]) == -1) {
             return -1;

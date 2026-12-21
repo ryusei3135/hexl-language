@@ -23,7 +23,7 @@ int convert_ssa_to_asmcode(
         switch (ir->kinds[i]) {
             case IRK_Label:
                 fmt_label_asmcode(ir->left_idx[i]);
-                append_buf_format(stack_frame_start, ir->right_idx[i]);
+                append_buf_format(stack_frame_start(), ir->right_idx[i]);
                 push_asmcode_to_stack(self);
                 break;
             case IRK_Add:
@@ -47,7 +47,7 @@ int convert_ssa_to_asmcode(
                 break;
             case IRK_END_FUNC:
                 append_buf_format(stack_frame_end());
-                push_asmcode_to_stack();
+                push_asmcode_to_stack(self);
                 break;
             default:
                 LOG_ERR("mada %d", ir->kinds[i]);

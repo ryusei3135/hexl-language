@@ -21,7 +21,7 @@ enum OperandKind search_node_is_val(const struct Instructions* ir, const NodeIdx
         case IRK_Mov:
             return OK_Idx;
         default:
-            LOG_ERR("無効な種類");
+            LOG_ERR("無効な種類 %d: idx -> %d", ir->kinds[idx], idx);
             exit(1);
     }
 }
