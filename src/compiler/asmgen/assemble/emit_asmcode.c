@@ -4,11 +4,18 @@
 
 
 static const char* make_operand(const struct Instructions* ir, const NodeIdx idx) {
-    switch (search_node_is_val(ir, ir->val_idx[idx])) {
+    switch (search_node_is_val(ir, idx)) {
         case OK_ConstNum:
             fmt_numliteral_val(ir->val_idx[idx]);
-        case OK_Idx:
-            //
+            return copy_buf_since_saved_len();
+        case OK_Idx: {
+            int reg = find_reg_idx_by_val_idx(idx);
+            if (reg == -1) {
+                LOG_ERR("stackはまだ未実装");
+                exit(1);
+            }
+            return get_x64_register_txt(reg, convert_irtype_to_opsize(ir->types[idx]));
+        }
     }
 }
 
@@ -43,8 +50,12 @@ void assemble_calcul_asmcode(const struct Instructions* ir, const NodeIdx idx) {
         case IRT_I32:
         case IRT_I64: {
             char size_suffix = convert_irtype_to_suffix(ir->types[idx]);
-            if (search_node_is_val(ir, ir->left_idx[idx]))
-            snprintf(buf, sizeof(char) * BUF_SIZE, get_x64_calcul_fmt(), size_suffix, );
+            const char* src1 = make_operand(ir, ir->left_idx[idx]);
+            const char* src2 = make_operand(ir, ir->right_idx[idx]);
+            const char* dst = make_operand(ir, idx);
+            append_buf_format(get_x64_calcul_fmt(), size_suffix, src1, dst, mnemo, src2, dst);
         }
+        default:
+            LOG_ERR("mada");
     }
 }

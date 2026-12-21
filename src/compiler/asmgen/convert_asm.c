@@ -31,7 +31,7 @@ int convert_ssa_to_asmcode(
             case IRK_Sub:
             case IRK_Mul:
             case IRK_Div: {
-                //
+                assemble_calcul_asmcode(ir, i);
             }
             case IRK_Mov: {
                 assemble_mov_asmcode(ir, i);

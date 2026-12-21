@@ -10,7 +10,7 @@
 
 
 // irの`InstructionType`を`OpSize`に変換する関数
-static enum OpSize convert_irtype_to_opsize(const enum InstructionType s) {
+enum OpSize convert_irtype_to_opsize(const enum InstructionType s) {
     switch (s) {
         case IRT_I32: return DD;
         case IRT_I64: return DQ;

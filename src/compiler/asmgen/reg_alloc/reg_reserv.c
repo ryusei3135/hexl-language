@@ -54,5 +54,5 @@ int find_reg_idx_by_val_idx(NodeIdx val_idx) {
         }
     }
 
-    return 0;
+    return -1;
 }

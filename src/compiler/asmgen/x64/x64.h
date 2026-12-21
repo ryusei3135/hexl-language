@@ -18,5 +18,4 @@ static const char* const x64_mnemonic_map[] = {
     "add", "sub", "mul", "div", "mov", "ret"
 };
 
-const char* get_x64_register_txt(NodeIdx reg_number, enum OpSize size);
 const char* get_x64_mnemonic_txt(enum InstructionKind mnemo);

@@ -62,6 +62,7 @@ void push_line_for_buf();
 int convert_ssa_to_asmcode(struct AsmGen* self,const struct Instructions* ir);
 
 // fmt.c
+enum OpSize convert_irtype_to_opsize(const enum InstructionType s);
 char convert_irtype_to_suffix(const enum InstructionType s);
 
 void fmt_attach_size_to_mnemo(enum InstructionKind mnemo, const enum InstructionType s);
@@ -76,3 +77,4 @@ int find_reg_idx_by_val_idx(NodeIdx val_idx);
 
 // x64/get_x64_fmt.c
 const char* get_x64_calcul_fmt();
+const char* get_x64_register_txt(NodeIdx reg_number, enum OpSize size);
