@@ -5,6 +5,14 @@
 #include "x64.h"
 #include "asmgen.h"
 
+// # 挿入するもの
+// 1. movのサイズ
+// 2. 2src
+// 3. 1dst
+// 4. 演算のニーモニック
+// 5. 3src
+// 6. 1dst
+static const char* calcul_fmt = "mov%c %s, %s\n%s %s, %s\n";
 
 
 const char* get_x64_register_txt(NodeIdx reg_number, enum OpSize size) {
@@ -18,4 +26,8 @@ const char* get_x64_register_txt(NodeIdx reg_number, enum OpSize size) {
 
 const char* get_x64_mnemonic_txt(enum InstructionKind mnemo) {
     return x64_mnemonic_map[mnemo];
+}
+
+const char* get_x64_calcul_fmt() {
+    return calcul_fmt;
 }

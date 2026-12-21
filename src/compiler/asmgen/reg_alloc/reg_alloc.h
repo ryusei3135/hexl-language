@@ -23,6 +23,4 @@ static struct RegAllocator reg_alloc;
 
 // reg_alloc.c
 void init_reg_allocator(int reg_room_len);
-
-// reg_reserv.c
-int bind_reg_to_val_idx(NodeIdx val_idx);
+int release_reg_by_val_idx(NodeIdx val_idx);

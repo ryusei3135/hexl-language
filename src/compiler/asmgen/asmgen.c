@@ -6,6 +6,62 @@
 
 #include "asmgen.h"
 
+#include <stdarg.h>
+
+
+char buf[BUF_SIZE] = {0};
+int buf_len = 0;
+static int saved_buf_len = 0;
+
+
+int append_buf_format(const char* format, ...) {
+    if (format == NULL || buf_len < 0 || buf_len >= BUF_SIZE) {
+        LOG_ERR("bufの追記位置または書式が不正です");
+        return -1;
+    }
+
+    va_list args;
+    va_start(args, format);
+    const int written = vsnprintf(
+        buf + buf_len,
+        (size_t)(BUF_SIZE - buf_len),
+        format,
+        args
+    );
+    va_end(args);
+
+    if (written < 0 || written >= BUF_SIZE - buf_len) {
+        buf[buf_len] = '\0';
+        LOG_ERR("bufがあふれた");
+        return -1;
+    }
+
+    buf_len += written;
+    return 0;
+}
+
+void save_buf_len(void) {
+    saved_buf_len = buf_len;
+}
+
+char* copy_buf_since_saved_len(void) {
+    if (saved_buf_len < 0 || saved_buf_len > buf_len) {
+        LOG_ERR("保存したbuf_lenが現在の長さを超えています");
+        return NULL;
+    }
+
+    const size_t copy_len = (size_t)(buf_len - saved_buf_len);
+    char* copy = (char*)malloc(copy_len + 1);
+    if (copy == NULL) {
+        LOG_ERR("buf文字列のコピー領域を確保できません");
+        return NULL;
+    }
+
+    memcpy(copy, buf + saved_buf_len, copy_len);
+    copy[copy_len] = '\0';
+    return copy;
+}
+
 
 int init_asmgen(struct AsmGen* asmgen, enum EmitAsmKind kind) {
     if (asmgen == NULL) {
@@ -25,6 +81,9 @@ int init_asmgen(struct AsmGen* asmgen, enum EmitAsmKind kind) {
     asmgen->asm_code_len = 0;
     asmgen->stack_code_len = 0;
     asmgen->asm_code[0] = '\0';
+    buf_len = 0;
+    saved_buf_len = 0;
+    buf[0] = '\0';
     return 0;
 }
 
@@ -75,6 +134,10 @@ int push_asmcode_to_heap(struct AsmGen* self, const char* push_code, StrLen len)
 
 // 文字列をスタックに移す、スタックから溢れたら、ヒープにコピーする
 int push_asmcode_to_stack(struct AsmGen* self) {
+    if (self == NULL) {
+        return -1;
+    }
+
     // stackからあふれるので、ヒープに移す、
     if (self->stack_code_len + buf_len >= STACK_ASMCODE_CAP) {
         if (push_asmcode_to_heap(self, self->stack_asmcode, self->stack_code_len) == -1) {
@@ -86,6 +149,8 @@ int push_asmcode_to_stack(struct AsmGen* self) {
     self->stack_code_len += buf_len;
     // bufの位置を最初に戻す
     buf_len = 0;
+    saved_buf_len = 0;
+    buf[0] = '\0';
     
     return 0;
 }
@@ -93,23 +158,26 @@ int push_asmcode_to_stack(struct AsmGen* self) {
 void push_space_for_buf() {
     if (buf_len + 1 >= BUF_SIZE) {
         LOG_ERR("bufがあふれた");
+        return;
     }
-    buf[buf_len] = ' ';
-    buf_len++;
+    buf[buf_len++] = ' ';
+    buf[buf_len] = '\0';
 }
 
 void push_comma_for_buf() {
     if (buf_len + 1 >= BUF_SIZE) {
         LOG_ERR("bufがあふれた");
+        return;
     }
-    buf[buf_len] = ',';
-    buf_len++;
+    buf[buf_len++] = ',';
+    buf[buf_len] = '\0';
 }
 
 void push_line_for_buf() {
     if (buf_len + 1 >= BUF_SIZE) {
         LOG_ERR("bufがあふれた");
+        return;
     }
-    buf[buf_len] = '\n';
-    buf_len++;
+    buf[buf_len++] = '\n';
+    buf[buf_len] = '\0';
 }
