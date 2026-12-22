@@ -21,6 +21,8 @@ void del_IR(struct IR* ir);
 int init_IR(struct IR* ir, struct Nodes* n, struct Scopes* s, struct FuncNodes* f);
 int gen_ssa_ir(struct IR* ir);
 int make_new_stack_frame(struct Instructions* self);
+int get_stack_frame_idx(struct Instructions* self, const enum OpSize new_size);
 
 // resolve_ty.c
 int resolve_ty_byte(const enum OpSize s);
+enum OpSize resolve_ty_opsize(const enum InstructionType ty);

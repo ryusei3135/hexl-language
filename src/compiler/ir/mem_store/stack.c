@@ -1,7 +1,7 @@
 /*
 *  stack領域に配置する値のirの処理
 */
-
+#include "asmgen.h"
 
 #include "mem_store.h"
 
@@ -9,7 +9,7 @@
 // # 引数
 // .2 base_ty_idx
 // stackのバイトサイズ
-int inject_stack_alloc(struct IR* self, const NodeIdx base_ty_idx, NodeIdx* out) {
+int inject_stack_alloc(struct IR* self, const NodeIdx base_ty_idx, NodeIdx* out, const enum OpSize s) {
     if (self == NULL || out == NULL) {
         return -1;
     }
@@ -18,9 +18,11 @@ int inject_stack_alloc(struct IR* self, const NodeIdx base_ty_idx, NodeIdx* out)
     }
 
     *out = self->val_idx_count;
+
+    const NodeIdx idx = get_stack_frame_idx(&self->ssa, s);
     if (push_ssa_ir(
             &self->ssa, IRK_Mem, IRT_STACK,
-            *out, base_ty_idx, 0) == -1) {
+            *out, base_ty_idx, idx) == -1) {
         return -1;
     }
 

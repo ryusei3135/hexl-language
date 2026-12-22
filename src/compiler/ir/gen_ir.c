@@ -130,7 +130,7 @@ int gen_ssa_ir(struct IR* self) {
         if (gen_scope_expr(self, self->func_nodes->body_start[i]) == -1) {
             return -1;
         }
-
+        
         self->ssa.right_idx[stack_frame_idx] = self->ssa.alloc_len;
     }
     return 0;

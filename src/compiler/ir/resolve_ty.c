@@ -30,6 +30,7 @@ static int resolve_ty_name(const char* ty_name, enum InstructionType* out_ty) {
     return -1;
 }
 
+// 型のバイトサイズを取得する関数
 int resolve_ty_byte(const enum OpSize s) {
     switch (s) {
         case DB:
@@ -44,6 +45,16 @@ int resolve_ty_byte(const enum OpSize s) {
 
     LOG_ERR("未知の型");
     exit(1);
+}
+
+enum OpSize resolve_ty_opsize(const enum InstructionType ty) {
+    switch (ty) {
+        case IRT_I32: return DD;
+        case IRT_I64: return DQ;
+        default:
+            LOG_ERR("err");
+            exit(1);
+    }
 }
 
 NodeIdx make_ty_ir_node(struct IR* self, NodeIdx ty_idx) {
@@ -86,8 +97,13 @@ NodeIdx make_ty_ir_node(struct IR* self, NodeIdx ty_idx) {
                 return UINT32_MAX;
             }
 
+            enum InstructionType var_ty_kind;
+            if (resolve_ty_name(str_table_get(base_ty_idx), &var_ty_kind) == -1) {
+                return UINT32_MAX;
+            }
+
             NodeIdx alloc_val;
-            if (inject_stack_alloc(self, base_ty_idx, &alloc_val) == -1) {
+            if (inject_stack_alloc(self, base_ty_idx, &alloc_val, resolve_ty_opsize(var_ty_kind)) == -1) {
                 LOG_ERR("スタック領域のIR生成に失敗しました");
                 return UINT32_MAX;
             }
