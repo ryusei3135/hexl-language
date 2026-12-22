@@ -1,4 +1,5 @@
 #include "ir.h"
+#include "asmgen.h"
 
 #include "mem_store/mem_store.h"
 
@@ -27,6 +28,19 @@ static int resolve_ty_name(const char* ty_name, enum InstructionType* out_ty) {
 
     LOG_ERR("対応していない型です: %s", ty_name);
     return -1;
+}
+
+int resolve_ty_byte(const enum OpSize s) {
+    switch (s) {
+        case DB:
+            return 1;
+        case DW:
+            return 2;
+        case DD:
+            return 4;
+        case DQ:
+            return 8;
+    }
 }
 
 NodeIdx make_ty_ir_node(struct IR* self, NodeIdx ty_idx) {

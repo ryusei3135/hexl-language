@@ -31,6 +31,19 @@ enum InstructionType {
 struct Instructions {
     enum InstructionKind* kinds;
     enum InstructionType* types;
+    // stackの変数はここを参照する
+    // 詳細は、src/compiler/ir/mem_store/README.md
+    enum OpSize** stack_frame;
+    // スコープ内でのidx まだなにもない場合は`-1`
+    int stack_frame_idx;
+    // サイズにかかわらず、pushした数をカウント
+    int alloc_counter;
+    // バイトサイズ
+    uint32_t alloc_len;
+    // stack_frame自体の長さ
+    uint32_t stack_frame_cap;
+    uint32_t stack_frame_len;
+
     NodeIdx* val_idx;
     NodeIdx* left_idx;
     NodeIdx* right_idx;

@@ -5,17 +5,46 @@
 
 #include "ssa.h"
 #include "ir.h"
+#include "asmgen.h"
 
 
-// ssa
-static void del_instructions(struct Instructions* ir) {
-    free(ir->left_idx);
-    free(ir->right_idx);
-    free(ir->val_idx);
-    free(ir->kinds);
-    free(ir->types);
+// スタックフレームのメモリを解放
+static void del_stack_frame(struct Instructions* self) {
+    for (int idx = 0; idx < self->stack_frame_cap;idx++) {
+        free(self->stack_frame[idx]);
+    }
+    free(self->stack_frame);
 }
 
+// ssa
+static void del_instructions(struct Instructions* self) {
+    free(self->left_idx);
+    free(self->right_idx);
+    free(self->val_idx);
+    free(self->kinds);
+    free(self->types);
+
+    del_stack_frame(self);
+}
+
+// `Instruction`のスタックフレームを初期化
+static int init_ir_stack_frame(struct Instructions* self) {
+    self->stack_frame = malloc(sizeof(enum OpSize *) * INIT_MALLOC_MEM_LEN);
+    if (self->stack_frame == NULL) {
+        return -1;
+    }
+    for (size_t i = 0; i < INIT_MALLOC_MEM_LEN; i++) {
+        self->stack_frame[i] = malloc(sizeof(enum OpSize) * 8);
+        if (self->stack_frame[i] == NULL) {
+            self->stack_frame_cap = i;
+            return -1;
+        }
+    }
+
+    self->stack_frame_cap = INIT_MALLOC_MEM_LEN;
+    self->stack_frame_len = 0;
+    return 0;
+}
 
 static int init_instructions(struct Instructions* ir) {
     ir->kinds = NULL;
@@ -38,6 +67,11 @@ static int init_instructions(struct Instructions* ir) {
         return -1;
     }
 
+    if (init_ir_stack_frame(ir) == -1) {
+        del_instructions(ir);
+        return -1;
+    }
+
     ir->ir_cap = INIT_MALLOC_MEM_LEN;
     ir->ir_len = 0;
 
@@ -46,64 +80,127 @@ static int init_instructions(struct Instructions* ir) {
 
 
 int push_ssa_ir(
-    struct Instructions* ssa,
+    struct Instructions* self,
     enum InstructionKind k,
     enum InstructionType t,
     const NodeIdx val,
     const NodeIdx l,
     const NodeIdx r
 ) {
-    if (ssa == NULL || ssa->ir_len > ssa->ir_cap) {
+    if (self == NULL || self->ir_len > self->ir_cap) {
         return -1;
     }
-    if (ssa->ir_len == ssa->ir_cap) {
-        if (ssa->ir_cap > UINT32_MAX - INIT_MALLOC_MEM_LEN) {
+    if (self->ir_len == self->ir_cap) {
+        if (self->ir_cap > UINT32_MAX - INIT_MALLOC_MEM_LEN) {
             return -1;
         }
-        uint32_t new_cap = ssa->ir_cap + INIT_MALLOC_MEM_LEN;
+        uint32_t new_cap = self->ir_cap + INIT_MALLOC_MEM_LEN;
 
-        REALLOC_NODE_IDX(val_idx, ssa->val_idx);
+        REALLOC_NODE_IDX(val_idx, self->val_idx);
         if (val_idx == NULL) {
             return -1;
         }
-        ssa->val_idx = val_idx;
+        self->val_idx = val_idx;
 
-        REALLOC_NODE_IDX(left_idx, ssa->left_idx);
+        REALLOC_NODE_IDX(left_idx, self->left_idx);
         if (left_idx == NULL) {
             return -1;
         }
-        ssa->left_idx = left_idx;
+        self->left_idx = left_idx;
 
-        REALLOC_NODE_IDX(right_idx, ssa->right_idx);
+        REALLOC_NODE_IDX(right_idx, self->right_idx);
         if (right_idx == NULL) {
             return -1;
         }
-        ssa->right_idx = right_idx;
+        self->right_idx = right_idx;
 
         enum InstructionKind* kinds = (enum InstructionKind*)realloc(
-            ssa->kinds, sizeof(enum InstructionKind) * (size_t)new_cap);
+            self->kinds, sizeof(enum InstructionKind) * (size_t)new_cap);
         if (kinds == NULL) {
             return -1;
         }
-        ssa->kinds = kinds;
+        self->kinds = kinds;
 
         enum InstructionType* types = (enum InstructionType*)realloc(
-            ssa->types, sizeof(enum InstructionType) * (size_t)new_cap);
+            self->types, sizeof(enum InstructionType) * (size_t)new_cap);
         if (types == NULL) {
             return -1;
         }
 
-        ssa->types = types;
-        ssa->ir_cap = new_cap;
+        self->types = types;
+        self->ir_cap = new_cap;
     }
-    uint32_t len = ssa->ir_len;
-    ssa->val_idx[len] = val;
-    ssa->left_idx[len] = l;
-    ssa->right_idx[len] = r;
-    ssa->kinds[len] = k;
-    ssa->types[len] = t;
-    ssa->ir_len++;
+
+    uint32_t len = self->ir_len;
+    self->val_idx[len] = val;
+    self->left_idx[len] = l;
+    self->right_idx[len] = r;
+    self->kinds[len] = k;
+    self->types[len] = t;
+    self->ir_len++;
     return 0;
+}
+
+// 新しくスタックフレームを作成する
+int make_new_stack_frame(struct Instructions* self) {
+    self->stack_frame_len++;
+
+    if (self->stack_frame_cap <= self->stack_frame_len) {
+        int new_cap = self->stack_frame_cap + INIT_MALLOC_MEM_LEN;
+        enum OpSize* tmp = realloc(self->stack_frame, sizeof(enum OpSize*) * new_cap);
+        if (tmp == NULL) {
+            return -1;
+        }
+        self->stack_frame = tmp;
+
+        for (size_t i = self->stack_frame_cap; i < new_cap; i++) {
+            self->stack_frame[i] = malloc(sizeof(enum OpSize) * 8);
+            if (self->stack_frame[i] == NULL) {
+                self->stack_frame_cap = i;
+                return -1;
+            }
+        }
+        self->stack_frame_cap = new_cap;
+    }
+
+    self->alloc_counter = -1;
+    self->stack_frame_idx = -1;
+    return 0;
+}
+
+// stackのサイズとアライメントを調整する
+int get_stack_frame_idx(struct Instructions* self, enum OpSize new_size) {
+    self->alloc_counter++;
+
+    enum OpSize* now_frame = self->stack_frame[self->stack_frame_len];
+    if (self->stack_frame_idx == -1) {
+        self->alloc_len += resolve_ty_byte(new_size);
+        self->stack_frame_idx = 0;
+        now_frame[self->stack_frame_idx] = new_size;
+        return self->stack_frame_idx;
+    }
+    if (now_frame[self->stack_frame_idx] == new_size) {
+        self->alloc_len += resolve_ty_byte(new_size);
+        return self->stack_frame_idx;
+    }
+    // 前回の方がおおきいなら、新しく作る
+    else if (now_frame[self->stack_frame_idx] > new_size) {
+        self->alloc_len = self->alloc_len * resolve_ty_byte(new_size);
+
+        self->stack_frame_idx++;
+        now_frame[self->stack_frame_idx] = new_size;
+        return self->stack_frame_idx;
+    }
+    // 前回よりも今回の方がおおきいなら、アライメントを調整する
+    else if (now_frame[self->stack_frame_idx] < new_size) {
+        for (int idx = 0; idx <= self->stack_frame_idx; idx++) {
+            now_frame[idx] = new_size;
+        }
+        return self->stack_frame_idx;
+    }
+
+    LOG_ERR("ここは絶対実行されない");
+    exit(1);
 }
 
 
