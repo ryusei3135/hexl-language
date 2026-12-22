@@ -10,12 +10,18 @@ static int resolve_ty_name(const char* ty_name, enum InstructionType* out_ty) {
         *out_ty = IRT_I32;
         return 0;
     }
-    if (strcmp(ty_name, "i32") == 0) {
-        *out_ty = IRT_I32;
+    if (strcmp(ty_name, "i64") == 0) {
+        *out_ty = IRT_I64;
         return 0;
     }
-    if (strcmp(ty_name, "i64") == 0 || strcmp(ty_name, "long") == 0) {
-        *out_ty = IRT_I64;
+
+    if (strcmp(ty_name, "u64") == 0) {
+        *out_ty = IRT_U64;
+        return 0;
+    }
+
+    if (strcmp(ty_name, "uint") == 0) {
+        *out_ty = IRT_U32;
         return 0;
     }
 

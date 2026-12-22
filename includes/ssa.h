@@ -21,6 +21,8 @@ enum InstructionKind {
 enum InstructionType {
     IRT_I64,
     IRT_I32,
+    IRT_U64,
+    IRT_U32,
     IRT_STACK,
     IRT_FUNC,
 };
