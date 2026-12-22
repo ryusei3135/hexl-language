@@ -121,7 +121,7 @@ int gen_ssa_ir(struct IR* self) {
 
     for (uint32_t i = 0; i < self->func_nodes->node_len; i++) {
         // 新しいスタックフレームを作成
-        if (make_new_stack_frame(self) == -1) {
+        if (make_new_stack_frame(&self->ssa) == -1) {
             return -1;
         }
         // ラベルを生成
@@ -130,6 +130,8 @@ int gen_ssa_ir(struct IR* self) {
         if (gen_scope_expr(self, self->func_nodes->body_start[i]) == -1) {
             return -1;
         }
+
+        self->ssa.right_idx[stack_frame_idx] = self->ssa.alloc_len;
     }
     return 0;
 }

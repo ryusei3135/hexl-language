@@ -10,7 +10,7 @@
 
 // スタックフレームのメモリを解放
 static void del_stack_frame(struct Instructions* self) {
-    for (int idx = 0; idx < self->stack_frame_cap;idx++) {
+    for (uint32_t idx = 0; idx < self->stack_frame_cap;idx++) {
         free(self->stack_frame[idx]);
     }
     free(self->stack_frame);
@@ -43,6 +43,8 @@ static int init_ir_stack_frame(struct Instructions* self) {
 
     self->stack_frame_cap = INIT_MALLOC_MEM_LEN;
     self->stack_frame_len = 0;
+    self->alloc_len = 0;
+    self->alloc_counter = 0;
     return 0;
 }
 
@@ -146,8 +148,8 @@ int make_new_stack_frame(struct Instructions* self) {
     self->stack_frame_len++;
 
     if (self->stack_frame_cap <= self->stack_frame_len) {
-        int new_cap = self->stack_frame_cap + INIT_MALLOC_MEM_LEN;
-        enum OpSize* tmp = realloc(self->stack_frame, sizeof(enum OpSize*) * new_cap);
+        size_t new_cap = self->stack_frame_cap + INIT_MALLOC_MEM_LEN;
+        enum OpSize** tmp = realloc(self->stack_frame, sizeof(enum OpSize*) * new_cap);
         if (tmp == NULL) {
             return -1;
         }

@@ -41,6 +41,9 @@ int resolve_ty_byte(const enum OpSize s) {
         case DQ:
             return 8;
     }
+
+    LOG_ERR("未知の型");
+    exit(1);
 }
 
 NodeIdx make_ty_ir_node(struct IR* self, NodeIdx ty_idx) {
