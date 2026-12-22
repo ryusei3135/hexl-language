@@ -23,6 +23,7 @@ int convert_ssa_to_asmcode(
         switch (ir->kinds[i]) {
             case IRK_Label:
                 fmt_label_asmcode(ir->left_idx[i]);
+                printf("%d sf\n", ir->right_idx[i]);
                 append_buf_format(stack_frame_start(), ir->right_idx[i]);
                 push_asmcode_to_stack(self);
                 break;

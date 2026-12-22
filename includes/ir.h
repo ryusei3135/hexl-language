@@ -26,3 +26,4 @@ int get_stack_frame_idx(struct Instructions* self, const enum OpSize new_size);
 // resolve_ty.c
 int resolve_ty_byte(const enum OpSize s);
 enum OpSize resolve_ty_opsize(const enum InstructionType ty);
+NodeIdx make_ty_ir_node(struct IR* self, NodeIdx ty_idx, enum InstructionKind ir_kind);

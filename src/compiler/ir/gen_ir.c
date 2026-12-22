@@ -18,14 +18,7 @@ static int gen_expr(struct IR* ir, const NodeIdx ty_idx, const NodeIdx node_idx,
             LOG_ERR("IRの値idxが上限に達しました");
             return -1;
         }
-        const NodeIdx value = ir->val_idx_count;
-        if (push_ssa_ir(
-                &ir->ssa, IRK_Mov, IRT_I32, value, nodes->left[node_idx], 0) == -1) {
-            LOG_ERR("IR命令の追加に失敗しました");
-            return -1;
-        }
-        ir->val_idx_count++;
-        *out_value = value;
+        *out_value = make_ty_ir_node(ir, ty_idx, IRK_Mov);
         return 0;
     }
 
@@ -51,15 +44,7 @@ static int gen_expr(struct IR* ir, const NodeIdx ty_idx, const NodeIdx node_idx,
         return -1;
     }
 
-    const NodeIdx value = ir->val_idx_count;
-    if (push_ssa_ir(
-            &ir->ssa, ik, IRT_I32,
-            value, left_value, right_value) == -1) {
-        LOG_ERR("IR命令の追加に失敗しました");
-        return -1;
-    }
-    ir->val_idx_count++;
-    *out_value = value;
+    *out_value = make_ty_ir_node(ir, ty_idx, ik);
     return 0;
 }
 

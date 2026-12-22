@@ -57,7 +57,7 @@ enum OpSize resolve_ty_opsize(const enum InstructionType ty) {
     }
 }
 
-NodeIdx make_ty_ir_node(struct IR* self, NodeIdx ty_idx) {
+NodeIdx make_ty_ir_node(struct IR* self, NodeIdx ty_idx, enum InstructionKind ir_kind) {
     if (self == NULL || self->nodes == NULL ||
         ty_idx >= (NodeIdx)self->nodes->node_len) {
         LOG_ERR("型ノードのidxが不正です: %u", ty_idx);
@@ -79,7 +79,7 @@ NodeIdx make_ty_ir_node(struct IR* self, NodeIdx ty_idx) {
                 return UINT32_MAX;
             }
             if (push_ssa_ir(
-                    &self->ssa, IRK_Mov, var_ty_kind, val, ty_str_idx, 0) == -1) {
+                    &self->ssa, ir_kind, var_ty_kind, val, ty_str_idx, 0) == -1) {
                 LOG_ERR("IR命令の追加に失敗しました");
                 return UINT32_MAX;
             }
@@ -88,7 +88,7 @@ NodeIdx make_ty_ir_node(struct IR* self, NodeIdx ty_idx) {
         }
         case Ptr:
         case MemStack: {
-            const NodeIdx base_ty_idx = make_ty_ir_node(self, nodes->left[ty_idx]);
+            const NodeIdx base_ty_idx = make_ty_ir_node(self, nodes->left[ty_idx], ir_kind);
             if (base_ty_idx == UINT32_MAX) {
                 return UINT32_MAX;
             }
@@ -103,7 +103,7 @@ NodeIdx make_ty_ir_node(struct IR* self, NodeIdx ty_idx) {
             }
 
             NodeIdx alloc_val;
-            if (inject_stack_alloc(self, base_ty_idx, &alloc_val, resolve_ty_opsize(var_ty_kind)) == -1) {
+            if (inject_stack_alloc(self, base_ty_idx, &alloc_val, resolve_ty_opsize(var_ty_kind), ir_kind) == -1) {
                 LOG_ERR("スタック領域のIR生成に失敗しました");
                 return UINT32_MAX;
             }
@@ -112,7 +112,7 @@ NodeIdx make_ty_ir_node(struct IR* self, NodeIdx ty_idx) {
         }
         case ContrTy:
         case OwnerTy:
-            return make_ty_ir_node(self, nodes->left[ty_idx]);
+            return make_ty_ir_node(self, nodes->left[ty_idx], ir_kind);
         default:
             LOG_ERR("型ノードではありません: node=%u kind=%d", ty_idx, nodes->kind[ty_idx]);
             return UINT32_MAX;

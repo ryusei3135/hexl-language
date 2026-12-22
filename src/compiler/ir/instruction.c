@@ -43,7 +43,7 @@ static int init_ir_stack_frame(struct Instructions* self) {
 
     self->stack_frame_cap = INIT_MALLOC_MEM_LEN;
     self->stack_frame_len = 0;
-    self->alloc_len = 0;
+    self->alloc_len = 8;
     self->alloc_counter = 0;
     return 0;
 }
@@ -160,7 +160,8 @@ int make_new_stack_frame(struct Instructions* self) {
         self->stack_frame_cap = new_cap;
     }
 
-    self->alloc_counter = -1;
+    self->alloc_counter = 0;
+    self->alloc_len = 8;
     self->stack_frame_idx = -1;
     return 0;
 }
@@ -168,7 +169,7 @@ int make_new_stack_frame(struct Instructions* self) {
 // stackのサイズとアライメントを調整する
 int get_stack_frame_idx(struct Instructions* self, const enum OpSize new_size) {
     self->alloc_counter++;
-
+    
     enum OpSize* now_frame = self->stack_frame[self->stack_frame_len];
     if (self->stack_frame_idx == -1) {
         self->alloc_len += resolve_ty_byte(new_size);
@@ -182,8 +183,7 @@ int get_stack_frame_idx(struct Instructions* self, const enum OpSize new_size) {
     }
     // 前回の方がおおきいなら、新しく作る
     else if (now_frame[self->stack_frame_idx] > new_size) {
-        self->alloc_len = self->alloc_len * resolve_ty_byte(new_size);
-
+        self->alloc_len += resolve_ty_byte(new_size);
         self->stack_frame_idx++;
         now_frame[self->stack_frame_idx] = new_size;
         return self->stack_frame_idx;
@@ -193,6 +193,7 @@ int get_stack_frame_idx(struct Instructions* self, const enum OpSize new_size) {
         for (int idx = 0; idx <= self->stack_frame_idx; idx++) {
             now_frame[idx] = new_size;
         }
+        self->alloc_len = self->alloc_counter * resolve_ty_byte(new_size);
         return self->stack_frame_idx;
     }
 
