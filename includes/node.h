@@ -25,6 +25,7 @@ enum NodeKind: char {
     // 型
     TyName,
     Ptr,
+    MemStack,
     // left= base ty
     // right= name idx
     ContrTy,
