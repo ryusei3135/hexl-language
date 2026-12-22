@@ -112,20 +112,26 @@ static int gen_scope_expr(struct IR* ir, const NodeIdx scope_node_idx) {
     return 0;
 }
 
-int gen_ssa_ir(struct IR* ir) {
-    if (ir == NULL || ir->nodes == NULL || ir->scopes == NULL ||
-        ir->func_nodes == NULL) {
-        LOG_ERR("IR生成に必要なデータがありません");
+int gen_ssa_ir(struct IR* self) {
+    if (self == NULL || self->nodes == NULL || self->scopes == NULL ||
+        self->func_nodes == NULL) {
+        LOG_ERR("self生成に必要なデータがありません");
         return -1;
     }
 
-    for (uint32_t i = 0; i < ir->func_nodes->node_len; i++) {
-        // ラベルを生成
-        int stack_frame_idx = push_ssa_ir(&ir->ssa, IRK_Label, IRT_FUNC, 0, ir->func_nodes->func_name_idx[i], 0);
-        
-        if (gen_scope_expr(ir, ir->func_nodes->body_start[i]) == -1) {
+    for (uint32_t i = 0; i < self->func_nodes->node_len; i++) {
+        // 新しいスタックフレームを作成
+        if (make_new_stack_frame(&self->ssa) == -1) {
             return -1;
         }
+        // ラベルを生成
+        int stack_frame_idx = push_ssa_ir(&self->ssa, IRK_Label, IRT_FUNC, 0, self->func_nodes->func_name_idx[i], 0);
+        
+        if (gen_scope_expr(self, self->func_nodes->body_start[i]) == -1) {
+            return -1;
+        }
+
+        self->ssa.right_idx[stack_frame_idx] = self->ssa.alloc_len;
     }
     return 0;
 }
