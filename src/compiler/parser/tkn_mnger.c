@@ -28,3 +28,8 @@ int advance_tkn(struct Parser* self) {
     }
     return 0;
 }
+
+int back_tkn(struct Parser* self) {
+    self->idx--;
+    return 0;
+}

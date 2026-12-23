@@ -61,7 +61,27 @@ enum OpSize resolve_ty_opsize(const enum InstructionType ty) {
     }
 }
 
-NodeIdx make_ty_ir_node(struct IR* self, NodeIdx ty_idx, enum InstructionKind ir_kind) {
+// 数字や式などのノードにスタックに配置するノードを挟む
+int wrap_with_stack_node(struct IR* self, const NodeIdx target) {
+    const NodeIdx val = self->val_idx_count;
+    if (push_ssa_ir(
+            &self->ssa, IRK_Mem, IRT_STACK, target, 0, 0) < 0) {
+        LOG_ERR("IR命令の追加に失敗しました");
+        return UINT32_MAX;
+    }
+
+    self->val_idx_count++;
+    return val;
+}
+
+// 式のノードを生成する
+NodeIdx gen_calcul_ir_node(
+    struct IR* self, 
+    const enum InstructionKind k, 
+    const NodeIdx ty_idx,
+    const NodeIdx left,
+    const NodeIdx right
+) {
     if (self == NULL || self->nodes == NULL ||
         ty_idx >= (NodeIdx)self->nodes->node_len) {
         LOG_ERR("型ノードのidxが不正です: %s", get_node_kind_txt(self->nodes->kind[ty_idx]));
@@ -73,17 +93,19 @@ NodeIdx make_ty_ir_node(struct IR* self, NodeIdx ty_idx, enum InstructionKind ir
 
     switch (nodes->kind[ty_idx]) {
         case TyName: {
+            // StrTableからの参照を代入
             const NodeIdx ty_str_idx = nodes->left[ty_idx];
             enum InstructionType var_ty_kind;
             if (resolve_ty_name(str_table_get(ty_str_idx), &var_ty_kind) == -1) {
                 return UINT32_MAX;
             }
+
             if (self->val_idx_count == UINT32_MAX) {
                 LOG_ERR("IRの値idxが上限に達しました");
                 return UINT32_MAX;
             }
             if (push_ssa_ir(
-                    &self->ssa, ir_kind, var_ty_kind, val, ty_str_idx, 0) == -1) {
+                    &self->ssa, k, var_ty_kind, val, left, right) < 0) {
                 LOG_ERR("IR命令の追加に失敗しました");
                 return UINT32_MAX;
             }
@@ -91,34 +113,16 @@ NodeIdx make_ty_ir_node(struct IR* self, NodeIdx ty_idx, enum InstructionKind ir
             return val;
         }
         case Ptr:
-        case MemStack: {
-            const NodeIdx base_ty_idx = make_ty_ir_node(self, nodes->left[ty_idx], ir_kind);
-            if (base_ty_idx == UINT32_MAX) {
-                return UINT32_MAX;
-            }
-            if (self->val_idx_count == UINT32_MAX) {
-                LOG_ERR("IRの値idxが上限に達しました");
-                return UINT32_MAX;
-            }
+            exit(1);
+        case MemStack:
+            const NodeIdx mem_size_idx = nodes->left[ty_idx];
+            const NodeIdx base = gen_calcul_ir_node(self, k, mem_size_idx, left, right);
 
-            enum InstructionType var_ty_kind;
-            if (resolve_ty_name(str_table_get(base_ty_idx), &var_ty_kind) == -1) {
-                return UINT32_MAX;
-            }
-
-            NodeIdx alloc_val;
-            if (inject_stack_alloc(self, base_ty_idx, &alloc_val, resolve_ty_opsize(var_ty_kind), ir_kind) == -1) {
-                LOG_ERR("スタック領域のIR生成に失敗しました");
-                return UINT32_MAX;
-            }
-            self->val_idx_count++;
-            return alloc_val;
-        }
-        case ContrTy:
-        case OwnerTy:
-            return make_ty_ir_node(self, nodes->left[ty_idx], ir_kind);
+            const NodeIdx val = self->val_idx_count;
+            push_ssa_ir(&self->ssa, IRK_Mem, IRT_STACK, base, 0, 0);
+            return val;
         default:
-            LOG_ERR("型ノードではありません: node=%u kind=%s", ty_idx, get_node_kind_txt(nodes->kind[ty_idx]));
-            return UINT32_MAX;
+            LOG_ERR("jjjj %s node=%d", get_node_kind_txt(nodes->kind[ty_idx]), ty_idx);
+            exit(1);
     }
 }

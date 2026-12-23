@@ -5,6 +5,7 @@
 
 
 enum NodeKind: char {
+    // leftにstr_tableのidx
     NumLiteral,
     Add,
     Sub,

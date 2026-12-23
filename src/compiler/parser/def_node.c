@@ -54,23 +54,30 @@ static NodeIdx parse_func_param_syntax(struct Parser* self) {
                     LOG_ERR(",が無効な位置にあります");
                     exit(1);
                 }
-                // 第一引数の場合はrightにnull引数を
                 if (last == 0) {
-                    last = make_null_param_node(self);
+                    last = left;
+                } else {
+                    last = push_nodes(&self->nodes, ParamBranch, last, left);
                 }
-                last = push_nodes(&self->nodes, ParamBranch, left, last);
                 left = 0;
                 advance_tkn(self);
                 break;
             case TK_RParen:
                 advance_tkn(self);
                 // 引数が一つもないならnull引数を作成し、終了
-                if (param_name_idx == -1 && last == 0) 
-                    return make_null_param_node(self);
+                if (param_name_idx == -1 && last == 0) {
+                    if (left == 0) {
+                        return make_null_param_node(self);
+                    }
+                    return left;
+                }
                 // 引数がある場合の処理
-                else if (param_name_idx == -1 && last != 0)
-                    return push_nodes(&self->nodes, ParamBranch, left, last);
-                else {
+                if (param_name_idx == -1 && last != 0) {
+                    if (left == 0) {
+                        return last;
+                    }
+                    return push_nodes(&self->nodes, ParamBranch, last, left);
+                } else {
                     LOG_ERR("Jj");
                     exit(1);
                 }

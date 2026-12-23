@@ -38,12 +38,13 @@ NodeIdx parse_ty_node(struct Parser* self) {
 
             if (current_tkn(self)->kind == TK_RBracket) {
                 advance_tkn(self);
-                return push_nodes(&self->nodes, Ptr, idx, 0);
+                return push_nodes(&self->nodes, MemStack, idx, 0);
             } else {
                 LOG_ERR("構文エラー");
             }
             break;
         case TK_Ident:
+            // 文字列テーブルからの参照
             ty_name_idx = now_tkn->val_idx;
             break;
         default:
@@ -55,7 +56,7 @@ NodeIdx parse_ty_node(struct Parser* self) {
     // ポインタの数を数える
     int ptr_count = 0;
 
-    do {
+    for (;;) {
         const struct Tkn* t = next_tkn(self);
 
         switch (t->kind) {
@@ -73,7 +74,7 @@ NodeIdx parse_ty_node(struct Parser* self) {
                 }
                 return base_ty_idx;
         }
-    } while (1);
+    }
 
     #undef CONTR_OR_OWNER
 }

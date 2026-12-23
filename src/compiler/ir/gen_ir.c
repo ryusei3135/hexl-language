@@ -13,6 +13,20 @@
         return (func);\
     }
 
+static NodeIdx gen_num_mov_ir(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx) {
+    const NodeIdx val = self->val_idx_count;
+
+    int r;
+    if ((r = push_ssa_ir(&self->ssa, IRK_Mov, IRT_I32, 
+        0, self->nodes->left[node_idx], UINT32_MAX)) < 0) 
+    {
+        LOG_ERR("IR命令の追加に失敗しました");
+        return r;
+    }
+
+    return val;
+}
+
 static int gen_expr(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx* out_value) {
     const struct Nodes* nodes = self->nodes;
     if (node_idx >= (NodeIdx)nodes->node_len) {
@@ -25,7 +39,8 @@ static int gen_expr(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_id
             LOG_ERR("IRの値idxが上限に達しました");
             return ErrOutOfRange;
         }
-        *out_value = make_ty_ir_node(self, ty_idx, IRK_Mov);
+        *out_value = self->val_idx_count;
+        push_ssa_ir(&self->ssa, IRK_Mov, IRT_I32, 0, nodes->left[node_idx], UINT32_MAX);
         return 0;
     }
 
@@ -50,7 +65,8 @@ static int gen_expr(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_id
         return ErrOutOfRange;
     }
 
-    *out_value = make_ty_ir_node(self, ty_idx, ik);
+    LOG_ERR("%d       j", node_idx);
+    *out_value = gen_calcul_ir_node(self, ik, ty_idx, left_value, right_value);
     return 0;
 }
 
@@ -72,13 +88,14 @@ static int gen_scope_expr(struct IR* ir, const NodeIdx scope_node_idx) {
 
     for (NodeIdx idx = start; idx < start + len; idx++) {
         const NodeIdx stmt_idx = ir->scopes->idxs[idx];
-        printf("node idx %d\n", stmt_idx);
+
         if (stmt_idx >= (NodeIdx)nodes->node_len) {
             LOG_ERR("スコープ内に無効なノードidxがあります: %u", stmt_idx);
             return ErrOutOfRange;
         }
 
         NodeIdx result;
+        printf("%d value idx scope\n", stmt_idx);
         switch (nodes->kind[stmt_idx]) {
             case Return:
                 TRY_GEN_EXPR(gen_expr(ir, 0, nodes->left[stmt_idx], &result));
@@ -88,8 +105,18 @@ static int gen_scope_expr(struct IR* ir, const NodeIdx scope_node_idx) {
                     return -1;
                 }
                 break;
-            case DefAllVar:
-                TRY_GEN_EXPR(gen_expr(ir, nodes->kind[stmt_idx], nodes->right[stmt_idx], &result));
+            case DefAllVar:{
+                    const NodeIdx def_var_idx = nodes->left[stmt_idx];
+                    if (def_var_idx >= (NodeIdx)nodes->node_len ||
+                        nodes->kind[def_var_idx] != DefVar) {
+                        LOG_ERR("変数定義ノードが不正です: %u", def_var_idx);
+                        return ErrOutOfRange;
+                    }
+
+                    const NodeIdx ty_idx = nodes->right[def_var_idx];
+                    TRY_GEN_EXPR(gen_expr(
+                        ir, ty_idx, nodes->right[stmt_idx], &result));
+                }
                 break;
             default:
                 LOG_ERR("IR生成に対応していない文ノードです: %d",
