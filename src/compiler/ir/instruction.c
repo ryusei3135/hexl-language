@@ -31,13 +31,13 @@ static void del_instructions(struct Instructions* self) {
 static int init_ir_stack_frame(struct Instructions* self) {
     self->stack_frame = malloc(sizeof(enum OpSize *) * INIT_MALLOC_MEM_LEN);
     if (self->stack_frame == NULL) {
-        return -1;
+        return ErrMemAllocFailed;
     }
     for (size_t i = 0; i < INIT_MALLOC_MEM_LEN; i++) {
         self->stack_frame[i] = malloc(sizeof(enum OpSize) * 8);
         if (self->stack_frame[i] == NULL) {
             self->stack_frame_cap = i;
-            return -1;
+            return ErrMemAllocFailed;
         }
     }
 
@@ -61,12 +61,12 @@ static int init_instructions(struct Instructions* ir) {
         ir->right_idx == NULL || ir->val_idx == NULL) {
         LOG_ERR("メモリの確保失敗");
         del_instructions(ir);
-        return -1;
+        return ErrMemAllocFailed;
     }
 
-    if (init_ir_stack_frame(ir) == -1) {
+    if (init_ir_stack_frame(ir) == ErrMemAllocFailed) {
         del_instructions(ir);
-        return -1;
+        return ErrMemAllocFailed;
     }
 
     ir->ir_cap = INIT_MALLOC_MEM_LEN;
@@ -146,7 +146,7 @@ int make_new_stack_frame(struct Instructions* self) {
         size_t new_cap = self->stack_frame_cap + INIT_MALLOC_MEM_LEN;
         enum OpSize** tmp = realloc(self->stack_frame, sizeof(enum OpSize*) * new_cap);
         if (tmp == NULL) {
-            return -1;
+            return ErrMemAllocFailed;
         }
         self->stack_frame = tmp;
 
@@ -154,7 +154,7 @@ int make_new_stack_frame(struct Instructions* self) {
             self->stack_frame[i] = malloc(sizeof(enum OpSize) * 8);
             if (self->stack_frame[i] == NULL) {
                 self->stack_frame_cap = i;
-                return -1;
+                return ErrMemAllocFailed;
             }
         }
         self->stack_frame_cap = new_cap;

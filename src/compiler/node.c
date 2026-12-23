@@ -98,18 +98,18 @@ int push_nodes(struct Nodes* n, const enum NodeKind k, NodeIdx l, NodeIdx r) {
         enum NodeKind* kinds = (enum NodeKind*)realloc(
             n->kind, sizeof(enum NodeKind) * (size_t)new_cap);
         if (kinds == NULL) {
-            return -1;
+            return ErrMemAllocFailed;
         }
         REALLOC_NODE_IDX(left, n->left);
         if (left == NULL) {
             n->kind = kinds;
-            return -1;
+            return ErrMemAllocFailed;
         }
         REALLOC_NODE_IDX(right, n->right);
         if (right == NULL) {
             n->kind = kinds;
             n->left = left;
-            return -1;
+            return ErrMemAllocFailed;
         }
 
         n->kind = kinds;
@@ -140,14 +140,14 @@ int init_func_nodes(struct FuncNodes* self) {
     if (self->func_name_idx == NULL || self->param_idx == NULL) {
         free(self->func_name_idx);
         free(self->param_idx);
-        return -1;
+        return ErrMemAllocFailed;
     }
 
     self->body_start =  MALLOC_NODE_IDX;
 
     if (self->body_start == NULL) {
         del_func_nodes(self);
-        return -1;
+        return ErrMemAllocFailed;
     }
 
     self->node_cap = INIT_MALLOC_MEM_LEN;
@@ -166,18 +166,18 @@ int push_func_nodes(
 
         REALLOC_NODE_IDX(name_idx, self->func_name_idx);
         if (name_idx == NULL) {
-            return -1;
+            return ErrMemAllocFailed;
         }
         REALLOC_NODE_IDX(param_idx, self->param_idx);
         if (param_idx == NULL) {
             self->func_name_idx = name_idx;
-            return -1;
+            return ErrMemAllocFailed;
         }
         REALLOC_NODE_IDX(body_start, self->body_start);
         if (body_start == NULL) {
             self->func_name_idx = name_idx;
             self->param_idx = param_idx;
-            return -1;
+            return ErrMemAllocFailed;
         }
 
         self->func_name_idx = name_idx;
@@ -194,3 +194,20 @@ int push_func_nodes(
 }
 
 #undef MALLOC_NODE_IDX
+
+
+const char* get_node_kind_txt(const enum NodeKind kind) {
+    if (kind >= 17) {
+        LOG_ERR("無効な範囲 -> %d", kind);
+        exit(1);
+    }
+
+    static const char* table[17] = {
+        "number", "+", "-", "*", "/", 
+        "scope", "var", "define var", "def meta data", "param", 
+        "param branch", "numm param", "return", "type name", "ptr", "mem stack",
+        "contr ty", "owner ty"
+    };
+
+    return table[kind];
+}

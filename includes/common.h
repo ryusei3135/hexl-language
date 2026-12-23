@@ -19,6 +19,12 @@ struct StrTable {
 };
 
 
+// 全体で使うエラーの列挙型
+enum ErrResult: int {
+    ErrMemAllocFailed = -1,
+    ErrOutOfRange = -2,
+};
+
 extern struct StrTable str_table;
 
 

@@ -77,6 +77,8 @@ void del_nodes(struct Nodes* self);
 // ノードを追加する関数
 int push_nodes(struct Nodes* self, const enum NodeKind kind, NodeIdx left, NodeIdx right);
 
+const char* get_node_kind_txt(const enum NodeKind kind);
+
 // func_node
 void del_func_nodes(struct FuncNodes* self);
 int init_func_nodes(struct FuncNodes* self);

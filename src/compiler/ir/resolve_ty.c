@@ -60,7 +60,7 @@ enum OpSize resolve_ty_opsize(const enum InstructionType ty) {
 NodeIdx make_ty_ir_node(struct IR* self, NodeIdx ty_idx, enum InstructionKind ir_kind) {
     if (self == NULL || self->nodes == NULL ||
         ty_idx >= (NodeIdx)self->nodes->node_len) {
-        LOG_ERR("型ノードのidxが不正です: %u", ty_idx);
+        LOG_ERR("型ノードのidxが不正です: %s", get_node_kind_txt(self->nodes->kind[ty_idx]));
         return UINT32_MAX;
     }
 
@@ -114,7 +114,7 @@ NodeIdx make_ty_ir_node(struct IR* self, NodeIdx ty_idx, enum InstructionKind ir
         case OwnerTy:
             return make_ty_ir_node(self, nodes->left[ty_idx], ir_kind);
         default:
-            LOG_ERR("型ノードではありません: node=%u kind=%d", ty_idx, nodes->kind[ty_idx]);
+            LOG_ERR("型ノードではありません: node=%u kind=%s", ty_idx, get_node_kind_txt(nodes->kind[ty_idx]));
             return UINT32_MAX;
     }
 }

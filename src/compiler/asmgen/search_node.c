@@ -4,6 +4,7 @@
 
 #include "asmgen.h"
 #include "ssa.h"
+#include "node.h"
 
 
 /// 値 ID から定義命令を探し、その種類を調べる
@@ -14,6 +15,7 @@ enum OperandKind search_node_is_val(
 ) {
     if (idx == UINT32_MAX) {
         LOG_ERR("不正な値が入力されました、idx = %u", idx);
+        LOG_ERR("value ir -> %d", ir->kinds[idx]);
         exit(1);
     }
 
