@@ -1,4 +1,4 @@
-#include "assemble.h"
+#include "../asmgen_common.h"
 #include "asmgen.h"
 
 
@@ -98,6 +98,7 @@ int assemble_one_operand_asmcode(const struct Instructions* ir, const NodeIdx id
 
     const char* result = get_x64_register_txt(0, size);
 
+
     if (dst_reg != 0) {
         char size_suffix = convert_irtype_to_suffix(ir->types[idx]);
         append_buf_format(get_x64_mov_fmt(), size_suffix, dst, result);
@@ -105,8 +106,7 @@ int assemble_one_operand_asmcode(const struct Instructions* ir, const NodeIdx id
 
     if (ir->kinds[idx] == IRK_Ret) {
         // インデントを挿入
-        push_space_for_buf();
-        append_buf_format("ret\n");
+        append_buf_format("leave\n    ret\n");
         free(dst);
         return 0;
     }

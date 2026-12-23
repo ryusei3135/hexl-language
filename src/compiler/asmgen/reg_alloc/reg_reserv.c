@@ -1,5 +1,6 @@
 #include "reg_alloc.h"
 #include "asmgen.h"
+#include "../asmgen_common.h"
 
 
 // 空いているレジスタを探す関数、もし空いているレジスタを見つけたら、
@@ -12,6 +13,16 @@ static int find_unused_reg() {
     }
 
     return -1;
+}
+
+// 指定された番号のレジスタを予約する
+int reserv_reg(int reg_num) {
+    if (reg_num >= reg_alloc.reg_room_len) {
+        LOG_ERR("この番号のレジスタはありません -> %d", reg_num);
+        return -1;
+    }
+    reg_alloc.reg_room[reg_num] = RS_InUsed;
+    return 0;
 }
 
 // irのidxに紐づいているレジスタを解放

@@ -5,6 +5,7 @@
 #include "asmgen.h"
 #include "ssa.h"
 #include "node.h"
+#include "asmgen_common.h"
 
 
 /// 値 ID から定義命令を探し、その種類を調べる

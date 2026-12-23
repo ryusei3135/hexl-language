@@ -8,9 +8,7 @@
 #include "asmgen.h"
 #include "ssa.h"
 
-#include "x64/x64.h"
-#include "reg_alloc/reg_alloc.h"
-#include "assemble/assemble.h"
+#include "asmgen_common.h"
 
 
 int convert_ssa_to_asmcode(
@@ -18,6 +16,8 @@ int convert_ssa_to_asmcode(
     const struct Instructions* ir
 ) {
     init_reg_allocator(16);
+    reserv_reg(4);
+    reserv_reg(5);
 
     for (uint32_t i = 0; i < ir->ir_len; i++) {
         switch (ir->kinds[i]) {

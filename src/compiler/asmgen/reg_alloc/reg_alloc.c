@@ -1,4 +1,5 @@
 #include "reg_alloc.h"
+#include "../asmgen_common.h"
 
 
 struct RegAllocator reg_alloc = {0};

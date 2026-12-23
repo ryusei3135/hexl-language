@@ -1,0 +1,38 @@
+#pragma once
+
+/*
+* asmgen/.のみで使う関数などにアクセスする
+*/
+
+#include "reg_alloc/reg_alloc.h"
+#include "assemble/assemble.h"
+#include "x64/x64.h"
+
+
+// fmt.c
+enum OpSize convert_irtype_to_opsize(const enum InstructionType s);
+char convert_irtype_to_suffix(const enum InstructionType s);
+
+int fmt_attach_size_to_mnemo(enum InstructionKind mnemo, const enum InstructionType s);
+const char* get_fmt_attach_size_to_mnemo(enum InstructionKind mnemo, const enum InstructionType s);
+void fmt_label_asmcode(const NodeIdx name_idx);
+void fmt_numliteral_val(const NodeIdx idx);
+void fmt_register(const int reg_txt);
+
+
+// search_node.c
+enum OperandKind search_node_is_val(
+    const struct Instructions* ir,
+    const NodeIdx idx,
+    NodeIdx* instruction_idx
+);
+
+// asmgen.c
+int push_asmcode_to_heap(struct AsmGen* self, const char* push_code, StrLen len);
+int append_buf_format(const char* format, ...);
+void save_buf_len(void);
+// save_buf_len後に追記された文字列を複製して返す。戻り値は呼び出し側でfreeする。
+char* copy_buf_since_saved_len(void);
+// 文字列をスタックに移す、スタックから溢れたら、ヒープにコピーする
+int push_asmcode_to_stack(struct AsmGen* self);
+void push_space_for_buf();

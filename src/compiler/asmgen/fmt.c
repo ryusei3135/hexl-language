@@ -6,7 +6,7 @@
 #include "asmgen.h"
 #include "ssa.h"
 #include "common.h"
-#include "x64/x64.h"
+#include "asmgen_common.h"
 
 
 // irの`InstructionType`を`OpSize`に変換する関数

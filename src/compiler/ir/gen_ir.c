@@ -13,19 +13,6 @@
         return (func);\
     }
 
-static NodeIdx gen_num_mov_ir(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx) {
-    const NodeIdx val = self->val_idx_count;
-
-    int r;
-    if ((r = push_ssa_ir(&self->ssa, IRK_Mov, IRT_I32, 
-        0, self->nodes->left[node_idx], UINT32_MAX)) < 0) 
-    {
-        LOG_ERR("IR命令の追加に失敗しました");
-        return r;
-    }
-
-    return val;
-}
 
 static int gen_expr(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx* out_value) {
     const struct Nodes* nodes = self->nodes;

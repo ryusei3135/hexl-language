@@ -19,5 +19,11 @@ static const char* const x64_mnemonic_map[] = {
 };
 
 
+
+// x64/get_x64_fmt.c
+const char* get_x64_mnemonic_txt(enum InstructionKind mnemo);
+const char* get_x64_calcul_fmt();
+const char* get_x64_register_txt(NodeIdx reg_number, enum OpSize size);
+const char* get_x64_mov_fmt();
 const char* stack_frame_start();
 const char* stack_frame_end();

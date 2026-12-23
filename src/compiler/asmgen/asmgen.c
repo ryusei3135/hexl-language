@@ -5,6 +5,7 @@
 
 
 #include "asmgen.h"
+#include "asmgen_common.h"
 
 #include <stdarg.h>
 
