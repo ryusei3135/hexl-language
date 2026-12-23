@@ -210,13 +210,13 @@ int push_func_nodes(
     return 0;
 }
 
-// 関数の戻り値の型があるidxを返す関数
+// 関数の戻り値の型がある関数のノードのidx
 NodeIdx get_current_func_ret_idx(const struct FuncNodes* self) {
     if (self->node_len < 0) {
         LOG_ERR("関数のノードがありません");
         exit(1);
     }
-    return self->ret_ty_idx[self->node_len];
+    return self->node_len;
 }
 
 #undef MALLOC_NODE_IDX

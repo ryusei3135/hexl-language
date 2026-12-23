@@ -36,7 +36,6 @@ static int run(const char* src, size_t len) {
 
     parser(&parser_data);
     print_nodes(&parser_data.nodes);
-    // print_nodes(&parser_data.nodes);
     // print_func_node(&parser_data.func_nodes, &parser_data.nodes);
 
     struct IR ir;

@@ -40,7 +40,8 @@ static int gen_expr(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_id
             return ErrOutOfRange;
         }
         *out_value = self->val_idx_count;
-        push_ssa_ir(&self->ssa, IRK_Mov, IRT_I32, 0, nodes->left[node_idx], UINT32_MAX);
+        push_ssa_ir(&self->ssa, IRK_Mov, IRT_I32, *out_value, nodes->left[node_idx], UINT32_MAX);
+        self->val_idx_count++;
         return 0;
     }
 
@@ -95,11 +96,11 @@ static int gen_scope_expr(struct IR* ir, const NodeIdx scope_node_idx) {
         }
 
         NodeIdx result;
-        printf("%d value idx scope\n", stmt_idx);
         switch (nodes->kind[stmt_idx]) {
             case Return:
                 // 関数の戻り値の型を参照
-                const NodeIdx ret_ty_idx = nodes->right[stmt_idx];
+                const NodeIdx ret_ty_idx = ir->func_nodes->ret_ty_idx[nodes->right[stmt_idx]];
+                
                 TRY_GEN_EXPR(gen_expr(ir, ret_ty_idx, nodes->left[stmt_idx], &result));
                 if (push_ssa_ir(
                         &ir->ssa, IRK_Ret, IRT_I32, result, 0, 0) == -1) {
