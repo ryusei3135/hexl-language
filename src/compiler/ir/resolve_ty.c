@@ -126,6 +126,7 @@ NodeIdx gen_calcul_ir_node(
             exit(1);
         case MemStack:
             const NodeIdx mem_size_idx = nodes->left[ty_idx];
+            printf("%s name\n", str_table_get(mem_size_idx));
             const NodeIdx base = gen_calcul_ir_node(self, k, mem_size_idx, left, right);
             NodeIdx out;
             inject_stack_alloc(self, base, &out, convert_ty_idx_to_opsize(mem_size_idx));
