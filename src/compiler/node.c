@@ -228,11 +228,11 @@ const char* get_node_kind_txt(const enum NodeKind kind) {
         exit(1);
     }
 
-    static const char* table[17] = {
+    static const char* table[19] = {
         "number", "+", "-", "*", "/", 
         "scope", "var", "define var", "def meta data", "param", 
-        "param branch", "null param", "return", "type name", "null ty", "ptr", 
-        "mem stack", "contr ty", "owner ty"
+        "param branch", "null param", "return", "type name", "null ty", 
+        "ptr", "mem stack", "contr ty", "owner ty"
     };
 
     return table[kind];

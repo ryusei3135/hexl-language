@@ -9,7 +9,7 @@
 // # 引数
 // .2 base_ty_idx
 // stackのバイトサイズ
-int inject_stack_alloc(struct IR* self, const NodeIdx base_ty_idx, NodeIdx* out, const enum OpSize s, enum InstructionKind ir_kind) {
+int inject_stack_alloc(struct IR* self, const NodeIdx base_ty_idx, NodeIdx* out, const enum OpSize s) {
     if (self == NULL || out == NULL) {
         return -1;
     }
@@ -19,10 +19,12 @@ int inject_stack_alloc(struct IR* self, const NodeIdx base_ty_idx, NodeIdx* out,
 
     *out = self->val_idx_count;
 
+    // stackフレームのどこに配置するかのidx
     const NodeIdx idx = get_stack_frame_idx(&self->ssa, s);
+    
     if (push_ssa_ir(
-            &self->ssa, ir_kind, IRT_STACK,
-            *out, base_ty_idx, idx) == -1) {
+            &self->ssa, IRK_Mem, IRT_STACK,
+            base_ty_idx, idx, 0) == -1) {
         return -1;
     }
 
