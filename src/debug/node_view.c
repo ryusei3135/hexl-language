@@ -109,7 +109,10 @@ void print_nodes(const struct Nodes* nodes) {
     for (int i = 0; i < nodes->node_len; i++) {
         if (nodes->kind[i] == TyName || nodes->kind[i] == DefVar) {
             const char* val = str_table_get(nodes->left[i]);
-            printf("node var name %s\n", val);
+            printf("node var name %s left=%u, right=%u\n", 
+                val, 
+                nodes->left[i], 
+                nodes->right[i]);
             continue;
         }
         printf("Node[%d]: kind=%s, left=%u, right=%u\n",
