@@ -26,6 +26,11 @@ int convert_ssa_to_asmcode(
                 printf("%d sf\n", ir->right_idx[i]);
                 append_buf_format(stack_frame_start(), ir->right_idx[i]);
                 push_asmcode_to_stack(self);
+                if (ir->types[i] == IRT_FUNC) {
+                    init_reg_allocator(16);
+                    reserv_reg(4);
+                    reserv_reg(5);
+                }
                 break;
             case IRK_Add:
             case IRK_Sub:
