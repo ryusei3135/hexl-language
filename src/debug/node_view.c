@@ -35,14 +35,17 @@ static const char* instruction_kind_name(enum InstructionKind kind) {
         case IRK_Div: return "div";
         case IRK_Mov: return "mov";
         case IRK_Ret: return "ret";
+        case IRK_Mem: return "mem";
         default: return "unknown";
     }
 }
 
 static const char* instruction_type_name(enum InstructionType type) {
     switch (type) {
+        case IRT_I8: return "char";
         case IRT_I64: return "i64";
         case IRT_I32: return "i32";
+        case IRT_STACK: return "[stack]";
         default: return "unknown";
     }
 }

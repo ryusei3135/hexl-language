@@ -82,7 +82,6 @@ static int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const N
         }
 
         NodeIdx result;
-        printf("%d scope\n", stmt_idx);
         switch (nodes->kind[stmt_idx]) {
             case DefAllVar: {
                     const NodeIdx def_var_idx = nodes->left[stmt_idx];

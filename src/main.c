@@ -35,7 +35,7 @@ static int run(const char* src, size_t len) {
     }
 
     parser(&parser_data);
-    print_nodes(&parser_data.nodes);
+    // print_nodes(&parser_data.nodes);
     // print_func_node(&parser_data.func_nodes, &parser_data.nodes);
 
     struct IR ir;
@@ -54,7 +54,7 @@ static int run(const char* src, size_t len) {
         del_parser(&parser_data);
         return -1;
     }
-    // print_ir(&ir.ssa);
+    print_ir(&ir.ssa);
     struct AsmGen asmgen;
     if (init_asmgen(&asmgen, X86_64) == -1) {
         lex_del();
