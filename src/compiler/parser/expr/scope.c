@@ -23,12 +23,12 @@ int parse_scope_expr(struct Parser* self) {
                 if (expr_idx == UINT32_MAX) {
                     return -1;
                 }
-                int result = push_nodes(&self->nodes, Return, expr_idx, 0);
-                if (result == -1) {
-                    return -1;
+                int result = push_nodes(&self->nodes, Return, expr_idx, UINT32_MAX);
+                if (result == ErrMemAllocFailed) {
+                    return ErrMemAllocFailed;
                 }
-                if (push_scopes(&self->scopes, (NodeIdx)result) == -1) {
-                    return -1;
+                if ((result = push_scopes(&self->scopes, (NodeIdx)result)) < 0) {
+                    return result;
                 }
                 break;
             case TK_Ident:
@@ -47,9 +47,10 @@ int parse_scope_expr(struct Parser* self) {
                         const int def_idx = push_nodes(&self->nodes, DefVar, name_idx, ty_idx);
                         // 変数の型と名前のセットと、値のidxがセットになったノード
                         const int result = push_nodes(&self->nodes, DefAllVar, def_idx, val_idx);
+                        int scope_result;
 
-                        if (push_scopes(&self->scopes, (NodeIdx)result) == -1) {
-                            return -1;
+                        if ((scope_result = push_scopes(&self->scopes, (NodeIdx)result)) < 0) {
+                            return scope_result;
                         }
                         break;
                     default:
@@ -62,9 +63,7 @@ int parse_scope_expr(struct Parser* self) {
                 const int scope_len = self->scopes.len - scope_start;
                 int scope_node = push_nodes(
                     &self->nodes, ScopeNode, (NodeIdx)scope_start, (NodeIdx)scope_len);
-                if (scope_node == -1) {
-                    return -1;
-                }
+
                 return scope_node;
             default:
                 LOG_ERR("対応していないトークン %s", TK_NAME[token->kind]);

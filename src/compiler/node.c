@@ -205,7 +205,7 @@ const char* get_node_kind_txt(const enum NodeKind kind) {
     static const char* table[17] = {
         "number", "+", "-", "*", "/", 
         "scope", "var", "define var", "def meta data", "param", 
-        "param branch", "numm param", "return", "type name", "ptr", "mem stack",
+        "param branch", "null param", "return", "type name", "ptr", "mem stack",
         "contr ty", "owner ty"
     };
 

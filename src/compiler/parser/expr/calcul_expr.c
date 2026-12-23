@@ -78,7 +78,7 @@ static NodeIdx parse_expr_val(struct Parser* self) {
                 LOG_ERR("識別子の値がありません");
                 return UINT32_MAX;
             }
-            NodeIdx node = (NodeIdx)push_nodes(&self->nodes, Var, (NodeIdx)val_idx, 0);
+            NodeIdx node = (NodeIdx)push_nodes(&self->nodes, Var, (NodeIdx)val_idx, UINT32_MAX);
             return node == (NodeIdx)UINT32_MAX ? UINT32_MAX : node;
         }
         case TK_NumLiteral: {
@@ -88,7 +88,7 @@ static NodeIdx parse_expr_val(struct Parser* self) {
                 LOG_ERR("数値リテラルの値がありません");
                 return UINT32_MAX;
             }
-            NodeIdx node = (NodeIdx)push_nodes(&self->nodes, NumLiteral, (NodeIdx)val_idx, 0);
+            NodeIdx node = (NodeIdx)push_nodes(&self->nodes, NumLiteral, (NodeIdx)val_idx, UINT32_MAX);
             return node == (NodeIdx)UINT32_MAX ? UINT32_MAX : node;
         }
         case TK_LParen: {

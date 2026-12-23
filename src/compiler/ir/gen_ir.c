@@ -71,8 +71,8 @@ static int gen_scope_expr(struct IR* ir, const NodeIdx scope_node_idx) {
     }
 
     for (NodeIdx idx = start; idx < start + len; idx++) {
-        puts("JJJ");
         const NodeIdx stmt_idx = ir->scopes->idxs[idx];
+        printf("node idx %d\n", stmt_idx);
         if (stmt_idx >= (NodeIdx)nodes->node_len) {
             LOG_ERR("スコープ内に無効なノードidxがあります: %u", stmt_idx);
             return ErrOutOfRange;
@@ -89,7 +89,7 @@ static int gen_scope_expr(struct IR* ir, const NodeIdx scope_node_idx) {
                 }
                 break;
             case DefAllVar:
-                TRY_GEN_EXPR(gen_expr(ir, nodes->left[stmt_idx], nodes->right[stmt_idx], &result));
+                TRY_GEN_EXPR(gen_expr(ir, nodes->kind[stmt_idx], nodes->right[stmt_idx], &result));
                 break;
             default:
                 LOG_ERR("IR生成に対応していない文ノードです: %d",

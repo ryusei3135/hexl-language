@@ -7,6 +7,10 @@ static int resolve_ty_name(const char* ty_name, enum InstructionType* out_ty) {
     if (ty_name == NULL || out_ty == NULL) {
         return -1;
     }
+    if (strcmp(ty_name, "char") == 0) {
+        *out_ty = IRT_I8;
+        return 0;
+    }
     if (strcmp(ty_name, "int") == 0) {
         *out_ty = IRT_I32;
         return 0;
