@@ -134,14 +134,18 @@ int gen_ssa_ir(struct IR* self) {
             return -1;
         }
         // ラベルを生成
-        int stack_frame_idx = push_ssa_ir(&self->ssa, IRK_Label, IRT_FUNC, 0, self->func_nodes->func_name_idx[i], 0);
+        const uint32_t label_idx = self->ssa.ir_len;
+        if (push_ssa_ir(&self->ssa, IRK_Label, IRT_FUNC, 0, self->func_nodes->func_name_idx[i], 0) == -1) {
+            return -1;
+        }
         
         if (gen_scope_expr(self, self->func_nodes->body_start[i],
                 self->func_nodes->ret_ty_idx[i]) == -1) {
             return -1;
         }
         
-        self->ssa.right_idx[stack_frame_idx] = self->ssa.alloc_len;
+        // この関数のスタックサイズをラベルに記録する(x86-64 ABIに合わせて16バイト境界)
+        self->ssa.right_idx[label_idx] = (self->ssa.alloc_len + 15u) & ~15u;
     }
     return 0;
 }

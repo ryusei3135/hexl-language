@@ -180,7 +180,7 @@ int push_func_nodes(
             self->func_name_idx = name_idx;
             return ErrMemAllocFailed;
         }
-        REALLOC_NODE_IDX(ret_ty_idx, self->param_idx);
+        REALLOC_NODE_IDX(ret_ty_idx, self->ret_ty_idx);
         if (ret_ty_idx == NULL) {
             self->func_name_idx = name_idx;
             self->param_idx = param_idx;

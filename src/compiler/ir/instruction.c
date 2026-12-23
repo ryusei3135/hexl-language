@@ -193,7 +193,7 @@ int get_stack_frame_idx(struct Instructions* self, const enum OpSize new_size) {
         for (int idx = 0; idx <= self->stack_frame_idx; idx++) {
             now_frame[idx] = new_size;
         }
-        self->alloc_len = self->alloc_counter * resolve_ty_byte(new_size);
+        self->alloc_len = 8 + self->alloc_counter * resolve_ty_byte(new_size);
         return self->stack_frame_idx;
     }
 
