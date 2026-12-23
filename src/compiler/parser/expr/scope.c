@@ -17,20 +17,6 @@ int parse_scope_expr(struct Parser* self) {
         TryNull(token);
 
         switch (token->kind) {
-            case TK_RET:
-                advance_tkn(self);
-                NodeIdx expr_idx = parse_expr_add(self);
-                if (expr_idx == UINT32_MAX) {
-                    return -1;
-                }
-                int result = push_nodes(&self->nodes, Return, expr_idx, get_current_func_ret_idx(&self->func_nodes));
-                if (result == ErrMemAllocFailed) {
-                    return ErrMemAllocFailed;
-                }
-                if ((result = push_scopes(&self->scopes, (NodeIdx)result)) < 0) {
-                    return result;
-                }
-                break;
             case TK_Ident:
                 const NodeIdx name_idx = token->val_idx;
                 const struct Tkn* tkn = next_tkn(self);
@@ -44,6 +30,9 @@ int parse_scope_expr(struct Parser* self) {
                         }
                         advance_tkn(self);
                         NodeIdx val_idx = parse_expr_add(self);
+                        if (val_idx == UINT32_MAX) {
+                            return -1;
+                        }
                         const int def_idx = push_nodes(&self->nodes, DefVar, name_idx, ty_idx);
                         // 変数の型と名前のセットと、値のidxがセットになったノード
                         const int result = push_nodes(&self->nodes, DefAllVar, def_idx, val_idx);

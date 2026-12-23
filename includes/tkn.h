@@ -20,7 +20,6 @@ enum TknKind {
     TK_LBracket,
     TK_RBracket,
 
-    TK_RET,
     TK_OWNER,
     TK_CONTR,
 };
@@ -31,7 +30,7 @@ static const char *const TK_NAME[] = {
     "Colon", "LBrace", "RBrace", "Asterisk", "Plus", "Minus", 
     "Equal", "Slash", "Comma", "LBracket", "RBracket", 
     
-    "RET", "owner", "contr"
+    "owner", "contr"
 };
 
 struct Tkn {

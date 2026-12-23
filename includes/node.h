@@ -21,13 +21,13 @@ enum NodeKind: char {
     Param,
     ParamBranch,
     NullParam,
-    // 構文
-    Return,
     // 型
     TyName,
     NullTy,
     Ptr,
     MemStack,
+    // 戻り値を表す型 `ret`
+    RetTy,
     // left= base ty
     // right= name idx
     ContrTy,
@@ -92,4 +92,3 @@ int push_func_nodes(
     const NodeIdx s,
     const NodeIdx ret_ty
 );
-NodeIdx get_current_func_ret_idx(const struct FuncNodes* self);

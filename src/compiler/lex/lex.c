@@ -126,9 +126,6 @@ static int resolve_symbol_chr(const char chr, enum TknKind* out) {
 // 予約語なら対応するトークン種別を返す。そうでなければ TK_Ident
 static enum TknKind resolve_keyword(const char* word, int len) {
     switch (len) {
-        case 3:
-            if (memcmp(word, "ret", 3) == 0)return TK_RET;
-            break;
         case 5:
             if (memcmp(word, "contr", 5)==0)return TK_CONTR;
             if (memcmp(word, "owner", 5)==0)return TK_OWNER;

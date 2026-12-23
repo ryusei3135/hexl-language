@@ -41,7 +41,7 @@ const char* get_x64_mov_fmt() {
 }
 
 const char* stack_frame_start() {
-    return "    pushq %%rbp\n    movq %%rsp, %%rbp\n    subq %d, %%rsp\n";
+    return "    pushq %%rbp\n    movq %%rsp, %%rbp\n    subq $%d, %%rsp\n";
 }
 
 const char* stack_frame_end() {

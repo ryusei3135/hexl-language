@@ -56,7 +56,8 @@ static int gen_expr(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_id
     return 0;
 }
 
-static int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx) {
+// `ret_ty_idx`はこのスコープを持つ関数の戻り値の型
+static int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const NodeIdx ret_ty_idx) {
     const struct Nodes* nodes = self->nodes;
     if (scope_node_idx >= (NodeIdx)nodes->node_len ||
         nodes->kind[scope_node_idx] != ScopeNode) {
@@ -83,18 +84,6 @@ static int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx) {
         NodeIdx result;
         printf("%d scope\n", stmt_idx);
         switch (nodes->kind[stmt_idx]) {
-            case Return:
-                // 関数の戻り値の型を参照
-                const NodeIdx ret_ty_idx = self->func_nodes->ret_ty_idx[nodes->right[stmt_idx]];
-                
-                TRY_GEN_EXPR(gen_expr(self, ret_ty_idx, nodes->left[stmt_idx], &result));
-                int r;
-                if ((r=push_ssa_ir(
-                        &self->ssa, IRK_Ret, IRT_I32, result, 0, 0)) < 0) {
-                    LOG_ERR("IR命令の追加に失敗しました");
-                    return r;
-                }
-                break;
             case DefAllVar: {
                     const NodeIdx def_var_idx = nodes->left[stmt_idx];
                     if (def_var_idx >= (NodeIdx)nodes->node_len ||
@@ -104,8 +93,23 @@ static int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx) {
                     }
 
                     const NodeIdx ty_idx = nodes->right[def_var_idx];
+                    if (ty_idx >= (NodeIdx)nodes->node_len) {
+                        LOG_ERR("型ノードが不正です: %u", ty_idx);
+                        return ErrOutOfRange;
+                    }
+
+                    // `ident: ret = value` は value を関数の戻り値の型で返す
+                    const int is_ret = nodes->kind[ty_idx] == RetTy;
                     TRY_GEN_EXPR(gen_expr(
-                        self, ty_idx, nodes->right[stmt_idx], &result));
+                        self, is_ret ? ret_ty_idx : ty_idx, nodes->right[stmt_idx], &result));
+                    if (is_ret) {
+                        const int r = push_ssa_ir(
+                            &self->ssa, IRK_Ret, IRT_I32, 0, result, 0);
+                        if (r < 0) {
+                            LOG_ERR("IR命令の追加に失敗しました");
+                            return r;
+                        }
+                    }
                 }
                 break;
             default:
@@ -132,7 +136,8 @@ int gen_ssa_ir(struct IR* self) {
         // ラベルを生成
         int stack_frame_idx = push_ssa_ir(&self->ssa, IRK_Label, IRT_FUNC, 0, self->func_nodes->func_name_idx[i], 0);
         
-        if (gen_scope_expr(self, self->func_nodes->body_start[i]) == -1) {
+        if (gen_scope_expr(self, self->func_nodes->body_start[i],
+                self->func_nodes->ret_ty_idx[i]) == -1) {
             return -1;
         }
         

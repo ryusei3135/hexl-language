@@ -43,7 +43,7 @@ static NodeIdx parse_func_param_syntax(struct Parser* self) {
                 } else {
                     // `parse_ty_node`はIdentから始まるため、一つ進める
                     advance_tkn(self);
-                    const NodeIdx ty_idx = parse_ty_node(self);
+                    const NodeIdx ty_idx = parse_value_ty_node(self);
                     left = push_nodes(&self->nodes, Param, param_name_idx, ty_idx);
                     param_name_idx = -1;
                 }
@@ -128,7 +128,7 @@ int parse_def_syntax(struct Parser* self, const int def_name_idx) {
             switch (k) {
                 case TK_LParen:
                 case TK_LBrace:
-                    const NodeIdx ret_ty_idx = parse_ty_node(self);
+                    const NodeIdx ret_ty_idx = parse_value_ty_node(self);
                     if (k == TK_LParen) {
                         advance_tkn(self);
                         // 関数のノードを作成
@@ -141,7 +141,7 @@ int parse_def_syntax(struct Parser* self, const int def_name_idx) {
                 default:
                     break;
             }
-            NodeIdx ty_idx = parse_ty_node(self);
+            NodeIdx ty_idx = parse_value_ty_node(self);
             int def_idx = push_nodes(&self->nodes, DefVar, def_name_idx, ty_idx);
             // メモリのエラーのため、-1を返す
             if (def_idx == -1) return -1;

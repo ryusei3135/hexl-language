@@ -1,6 +1,16 @@
 #include "parse.h"
 
 
+NodeIdx parse_value_ty_node(struct Parser* self) {
+    const NodeIdx ty_idx = parse_ty_node(self);
+    if (self->nodes.kind[ty_idx] == RetTy) {
+        LOG_ERR("`ret`型はここでは使えません");
+        exit(1);
+    }
+    return ty_idx;
+}
+
+
 // 呼び出し元では必ず`:`が来ている前提で、`current_tkn`からは
 // identが来る前提の関数
 // 変数や引数などの型のノードを作る関数
@@ -34,7 +44,7 @@ NodeIdx parse_ty_node(struct Parser* self) {
         // `[]`で型が囲まれているならスタックに配置する型
         case TK_LBracket:
             advance_tkn(self);
-            const NodeIdx idx = parse_ty_node(self);
+            const NodeIdx idx = parse_value_ty_node(self);
 
             if (current_tkn(self)->kind == TK_RBracket) {
                 advance_tkn(self);
@@ -46,6 +56,11 @@ NodeIdx parse_ty_node(struct Parser* self) {
         case TK_Ident:
             // 文字列テーブルからの参照
             ty_name_idx = now_tkn->val_idx;
+            // `ret`はキーワードではなく型。`*`や`owner`などは付けられない
+            if (strcmp(str_table_get(ty_name_idx), "ret") == 0) {
+                advance_tkn(self);
+                return push_nodes(&self->nodes, RetTy, 0, 0);
+            }
             break;
         default:
             LOG_ERR("このトークンは型のノードに使えません %s", TK_NAME[now_tkn->kind]);

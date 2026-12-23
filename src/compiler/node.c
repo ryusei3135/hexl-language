@@ -209,15 +209,6 @@ int push_func_nodes(
     return 0;
 }
 
-// 関数の戻り値の型がある関数のノードのidx
-NodeIdx get_current_func_ret_idx(const struct FuncNodes* self) {
-    if (self->node_len < 0) {
-        LOG_ERR("関数のノードがありません");
-        exit(1);
-    }
-    return self->node_len;
-}
-
 #undef MALLOC_NODE_IDX
 
 
@@ -230,8 +221,8 @@ const char* get_node_kind_txt(const enum NodeKind kind) {
     static const char* table[19] = {
         "number", "+", "-", "*", "/", 
         "scope", "var", "define var", "def meta data", "param", 
-        "param branch", "null param", "return", "type name", "null ty", 
-        "ptr", "mem stack", "contr ty", "owner ty"
+        "param branch", "null param", "type name", "null ty", 
+        "ptr", "mem stack", "ret ty", "contr ty", "owner ty"
     };
 
     return table[kind];

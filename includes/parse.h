@@ -48,6 +48,8 @@ int back_tkn(struct Parser* self);
 // identが来る前提の関数
 // 変数や引数などの型のノードを作る関数
 NodeIdx parse_ty_node(struct Parser* self);
+// `parse_ty_node`と同じだが、`ret`型は使えない場所(引数、戻り値の型など)で使う
+NodeIdx parse_value_ty_node(struct Parser* self);
 
 int parse_def_syntax(struct Parser* self, const int def_name_idx);
 
