@@ -23,7 +23,7 @@ int parse_scope_expr(struct Parser* self) {
                 if (expr_idx == UINT32_MAX) {
                     return -1;
                 }
-                int result = push_nodes(&self->nodes, Return, expr_idx, UINT32_MAX);
+                int result = push_nodes(&self->nodes, Return, expr_idx, get_current_func_ret_idx(&self->func_nodes));
                 if (result == ErrMemAllocFailed) {
                     return ErrMemAllocFailed;
                 }

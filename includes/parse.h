@@ -36,7 +36,8 @@ struct Parser {
 
 // tkn_mnger.c
 const struct Tkn* next_tkn(struct Parser* self);
-const struct Tkn* current_tkn(struct Parser* self);
+const struct Tkn* current_tkn(const struct Parser* self);
+const struct Tkn* peek_tkn(const struct Parser* self);
 // ただトークンを進めるだけの関数
 int advance_tkn(struct Parser* self);
 int back_tkn(struct Parser* self);

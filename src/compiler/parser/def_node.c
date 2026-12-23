@@ -92,11 +92,12 @@ static NodeIdx parse_func_param_syntax(struct Parser* self) {
 static inline void assemble_func_node(
     struct Parser* self, 
     const NodeIdx def_name_idx, 
-    const NodeIdx param_idx
+    const NodeIdx param_idx,
+    const NodeIdx ret_ty_idx
 ) {
     const NodeIdx body = parse_scope_expr(self);
     // 関数のノードを作成
-    push_func_nodes(&self->func_nodes, def_name_idx, param_idx, body);
+    push_func_nodes(&self->func_nodes, def_name_idx, param_idx, body, ret_ty_idx);
 }
 
 // 呼び出し元では、必ずトークンが TK_Identでなければいけない
@@ -109,16 +110,37 @@ int parse_def_syntax(struct Parser* self, const int def_name_idx) {
     self->idx++;
 
     switch (GET_TKN_KIND(self)) {
-        case TK_LBrace:
+        case TK_LBrace: {
+            const NodeIdx ret_ty_idx = (NodeIdx)push_nodes(&self->nodes, NullTy, 0, 0);
             // 引数なしの関数のノードを作成する
-            assemble_func_node(self, def_name_idx, make_null_param_node(self));
+            assemble_func_node(self, def_name_idx, make_null_param_node(self), ret_ty_idx);
+            }
             break;
-        case TK_LParen:
+        case TK_LParen: {
+            const NodeIdx ret_ty_idx = (NodeIdx)push_nodes(&self->nodes, NullTy, 0, 0);
             advance_tkn(self);
             // 関数のノードを作成
-            assemble_func_node(self, def_name_idx, parse_func_param_syntax(self));
+            assemble_func_node(self, def_name_idx, parse_func_param_syntax(self), ret_ty_idx);
+            }    
             break;
         case TK_Ident:
+            const enum TknKind k = peek_tkn(self)->kind;
+            switch (k) {
+                case TK_LParen:
+                case TK_LBrace:
+                    const NodeIdx ret_ty_idx = parse_ty_node(self);
+                    if (k == TK_LParen) {
+                        advance_tkn(self);
+                        // 関数のノードを作成
+                        assemble_func_node(self, def_name_idx, parse_func_param_syntax(self), ret_ty_idx);
+                        return 0;
+                    }
+                    // 引数なしの関数のノードを作成する
+                    assemble_func_node(self, def_name_idx, make_null_param_node(self), ret_ty_idx);
+                    return 0;
+                default:
+                    break;
+            }
             NodeIdx ty_idx = parse_ty_node(self);
             int def_idx = push_nodes(&self->nodes, DefVar, def_name_idx, ty_idx);
             // メモリのエラーのため、-1を返す

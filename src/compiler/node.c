@@ -130,6 +130,7 @@ int push_nodes(struct Nodes* n, const enum NodeKind k, NodeIdx l, NodeIdx r) {
 // 関数の情報のノードの初期化などの処理
 void del_func_nodes(struct FuncNodes* self) {
     free(self->func_name_idx);
+    free(self->func_name_idx);
     free(self->param_idx);
     free(self->body_start);
 }
@@ -138,6 +139,12 @@ int init_func_nodes(struct FuncNodes* self) {
     self->func_name_idx = MALLOC_NODE_IDX;
     self->param_idx =  MALLOC_NODE_IDX;
     if (self->func_name_idx == NULL || self->param_idx == NULL) {
+        free(self->func_name_idx);
+        free(self->param_idx);
+        return ErrMemAllocFailed;
+    }
+    self->ret_ty_idx = MALLOC_NODE_IDX;
+    if (self->ret_ty_idx == NULL) {
         free(self->func_name_idx);
         free(self->param_idx);
         return ErrMemAllocFailed;
@@ -159,7 +166,8 @@ int push_func_nodes(
     struct FuncNodes* self, 
     const NodeIdx n, 
     const NodeIdx p, 
-    const NodeIdx s
+    const NodeIdx s,
+    const NodeIdx ret_ty
 ) {
     if (self->node_cap <= self->node_len) {
         uint32_t new_cap = self->node_cap + INIT_MALLOC_MEM_LEN;
@@ -173,15 +181,23 @@ int push_func_nodes(
             self->func_name_idx = name_idx;
             return ErrMemAllocFailed;
         }
+        REALLOC_NODE_IDX(ret_ty_idx, self->param_idx);
+        if (ret_ty_idx == NULL) {
+            self->func_name_idx = name_idx;
+            self->param_idx = param_idx;
+            return ErrMemAllocFailed;
+        }
         REALLOC_NODE_IDX(body_start, self->body_start);
         if (body_start == NULL) {
             self->func_name_idx = name_idx;
             self->param_idx = param_idx;
+            self->ret_ty_idx = ret_ty_idx;
             return ErrMemAllocFailed;
         }
 
         self->func_name_idx = name_idx;
         self->param_idx = param_idx;
+        self->ret_ty_idx = ret_ty_idx;
         self->body_start = body_start;
         self->node_cap = new_cap;
     }
@@ -189,8 +205,18 @@ int push_func_nodes(
     self->func_name_idx[idx] = n;
     self->param_idx[idx] = p;
     self->body_start[idx] = s;
+    self->ret_ty_idx[idx] = ret_ty;
     self->node_len++;
     return 0;
+}
+
+// 関数の戻り値の型があるidxを返す関数
+NodeIdx get_current_func_ret_idx(const struct FuncNodes* self) {
+    if (self->node_len < 0) {
+        LOG_ERR("関数のノードがありません");
+        exit(1);
+    }
+    return self->ret_ty_idx[self->node_len];
 }
 
 #undef MALLOC_NODE_IDX
@@ -205,8 +231,8 @@ const char* get_node_kind_txt(const enum NodeKind kind) {
     static const char* table[17] = {
         "number", "+", "-", "*", "/", 
         "scope", "var", "define var", "def meta data", "param", 
-        "param branch", "null param", "return", "type name", "ptr", "mem stack",
-        "contr ty", "owner ty"
+        "param branch", "null param", "return", "type name", "null ty", "ptr", 
+        "mem stack", "contr ty", "owner ty"
     };
 
     return table[kind];

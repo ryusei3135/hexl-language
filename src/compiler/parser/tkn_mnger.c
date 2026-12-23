@@ -13,8 +13,9 @@ const struct Tkn* next_tkn(struct Parser* self) {
     return &self->tkns[self->idx];
 }
 
-const struct Tkn* current_tkn(struct Parser* self) {
+const struct Tkn* current_tkn(const struct Parser* self) {
     if (self->idx >= self->tkns_len) {
+        LOG_ERR("tkn EOF");
         return NULL;
     }
     return &self->tkns[self->idx];
@@ -27,6 +28,13 @@ int advance_tkn(struct Parser* self) {
         return -1;
     }
     return 0;
+}
+
+const struct Tkn* peek_tkn(const struct Parser* self) {
+    if (self->idx + 1 >= self->tkns_len) {
+        return NULL;
+    }
+    return &self->tkns[self->idx + 1];
 }
 
 int back_tkn(struct Parser* self) {

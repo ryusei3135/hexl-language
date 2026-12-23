@@ -98,14 +98,16 @@ static int gen_scope_expr(struct IR* ir, const NodeIdx scope_node_idx) {
         printf("%d value idx scope\n", stmt_idx);
         switch (nodes->kind[stmt_idx]) {
             case Return:
-                TRY_GEN_EXPR(gen_expr(ir, 0, nodes->left[stmt_idx], &result));
+                // 関数の戻り値の型を参照
+                const NodeIdx ret_ty_idx = nodes->right[stmt_idx];
+                TRY_GEN_EXPR(gen_expr(ir, ret_ty_idx, nodes->left[stmt_idx], &result));
                 if (push_ssa_ir(
                         &ir->ssa, IRK_Ret, IRT_I32, result, 0, 0) == -1) {
                     LOG_ERR("IR命令の追加に失敗しました");
                     return -1;
                 }
                 break;
-            case DefAllVar:{
+            case DefAllVar: {
                     const NodeIdx def_var_idx = nodes->left[stmt_idx];
                     if (def_var_idx >= (NodeIdx)nodes->node_len ||
                         nodes->kind[def_var_idx] != DefVar) {

@@ -25,6 +25,7 @@ enum NodeKind: char {
     Return,
     // 型
     TyName,
+    NullTy,
     Ptr,
     MemStack,
     // left= base ty
@@ -54,6 +55,7 @@ struct Scopes {
 struct FuncNodes {
     NodeIdx* func_name_idx;
     NodeIdx* param_idx;
+    NodeIdx* ret_ty_idx;
     // body
     // nodeの種類でleftにstart, righrにendがあるから一つで十分
     NodeIdx* body_start;
@@ -87,5 +89,7 @@ int push_func_nodes(
     struct FuncNodes* self, 
     const NodeIdx n, 
     const NodeIdx p, 
-    const NodeIdx s
+    const NodeIdx s,
+    const NodeIdx ret_ty
 );
+NodeIdx get_current_func_ret_idx(const struct FuncNodes* self);
