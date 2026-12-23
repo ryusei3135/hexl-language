@@ -130,7 +130,6 @@ int push_nodes(struct Nodes* n, const enum NodeKind k, NodeIdx l, NodeIdx r) {
 // 関数の情報のノードの初期化などの処理
 void del_func_nodes(struct FuncNodes* self) {
     free(self->func_name_idx);
-    free(self->func_name_idx);
     free(self->param_idx);
     free(self->body_start);
 }
