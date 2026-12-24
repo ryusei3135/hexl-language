@@ -116,6 +116,11 @@ static int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const N
                         return ErrOutOfRange;
                     }
 
+                    if (nodes->kind[ty_idx] == PubTy) {
+                        LOG_ERR("`pub`は関数の戻り値の型にだけ使えます");
+                        return -1;
+                    }
+
                     // `ident: ret = value` は value を関数の戻り値の型で返す
                     const int is_ret = nodes->kind[ty_idx] == RetTy;
                     // `[型]` は式を中の型で計算し、最後の値だけをスタックに置く
@@ -144,8 +149,16 @@ static int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const N
                     }
                 
                     if (is_ret) {
+                        // i64の関数は64bitで返す。それ以外は今まで通り32bit
+                        enum InstructionType ret_ty = IRT_I32;
+                        enum InstructionType declared;
+                        if (nodes->kind[value_ty_idx] == TyName &&
+                            resolve_ty_name(nodes->left[value_ty_idx], &declared) == 0 &&
+                            declared == IRT_I64) {
+                            ret_ty = IRT_I64;
+                        }
                         const int r = push_ssa_ir(
-                            &self->ssa, IRK_Ret, IRT_I32, 0, result, 0);
+                            &self->ssa, IRK_Ret, ret_ty, 0, result, 0);
                         if (r < 0) {
                             LOG_ERR("IR命令の追加に失敗しました");
                             return r;

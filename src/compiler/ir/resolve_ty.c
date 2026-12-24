@@ -127,17 +127,23 @@ NodeIdx gen_calcul_ir_node(
 NodeIdx resolve_func_ret_ty(struct IR* self, const NodeIdx idx) {
     NodeIdx ret_idx = self->func_nodes->ret_ty_idx[idx];
 
+    if (self->nodes->kind[ret_idx] == PubTy) {
+        if (push_global_def(&self->ssa, self->func_nodes->func_name_idx[idx]) == ErrMemAllocFailed) {
+            return UINT32_MAX;
+        }
+        // pub を外して中の型を調べる
+        while (self->nodes->kind[ret_idx] == PubTy) {
+            ret_idx = self->nodes->left[ret_idx];
+        }
+    }
+
     switch (self->nodes->kind[ret_idx]) {
-        case PubTy:
-            if (push_global_def(&self->ssa, self->func_nodes->func_name_idx[idx]) == ErrMemAllocFailed) {
-                return (uint32_t)ErrMemAllocFailed;
-            }
-            return resolve_func_ret_ty(self, self->nodes->left[ret_idx]);
         case NullTy:
         case TyName:
+        case MemStack:
             return ret_idx;
         default:
-            LOG_ERR("無効な値 -> kind=%d", self->nodes->kind[ret_idx]);
+            LOG_ERR("戻り値に使えない型です: %s", get_node_kind_txt(self->nodes->kind[ret_idx]));
             return UINT32_MAX;
     }
 }

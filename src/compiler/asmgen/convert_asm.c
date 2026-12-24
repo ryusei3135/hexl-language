@@ -16,17 +16,16 @@ int convert_global_def_asmcode(struct AsmGen* self, const struct Instructions* i
     if (ir->global_list_len == 0) {
         return 0;
     }
-    int result;
-
     const NodeIdx* list = ir->global_def_list;
 
     for (uint32_t idx = 0; idx < ir->global_list_len; idx++) {
-        if ((result = append_buf_format(".globl %s\n", str_table_get(list[idx]))) < 0) {
-            return result;
+        if (append_buf_format(".globl %s\n", str_table_get(list[idx])) == -1 ||
+            push_asmcode_to_stack(self) == -1) {
+            return -1;
         }
     }
 
-    return push_asmcode_to_stack(self);
+    return 0;
 }
 
 int convert_ssa_to_asmcode(

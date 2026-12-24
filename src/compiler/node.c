@@ -209,17 +209,21 @@ int push_func_nodes(
 
 
 const char* get_node_kind_txt(const enum NodeKind kind) {
-    if (kind >= 17) {
+    static const char* const table[] = {
+        [NumLiteral] = "number", [Add] = "+", [Sub] = "-", [Mul] = "*", [Div] = "/",
+        [ScopeNode] = "scope", [Var] = "var", [DefVar] = "define var",
+        [DefAllVar] = "def meta data", [Param] = "param",
+        [ParamBranch] = "param branch", [NullParam] = "null param",
+        [TyName] = "type name", [NullTy] = "null ty", [Ptr] = "ptr",
+        [MemStack] = "mem stack", [PubTy] = "pub ty", [RetTy] = "ret ty",
+        [ContrTy] = "contr ty", [OwnerTy] = "owner ty",
+    };
+    const size_t i = (size_t)(unsigned char)kind;
+
+    if (i >= sizeof(table) / sizeof(table[0]) || table[i] == NULL) {
         LOG_ERR("無効な範囲 -> %d", kind);
         exit(1);
     }
 
-    static const char* table[19] = {
-        "number", "+", "-", "*", "/", 
-        "scope", "var", "define var", "def meta data", "param", 
-        "param branch", "null param", "type name", "null ty", 
-        "ptr", "mem stack", "ret ty", "contr ty", "owner ty"
-    };
-
-    return table[kind];
+    return table[i];
 }

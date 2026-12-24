@@ -100,6 +100,19 @@ static inline void assemble_func_node(
     push_func_nodes(&self->func_nodes, def_name_idx, param_idx, body, ret_ty_idx);
 }
 
+static inline void make_param_node(struct Parser* self, const NodeIdx def_name_idx, const NodeIdx ret_ty_idx) {
+    const struct Tkn* curr_tkn = current_tkn(self);
+
+    if (curr_tkn->kind == TK_LParen) {
+        advance_tkn(self);
+        // 関数のノードを作成
+        assemble_func_node(self, def_name_idx, parse_func_param_syntax(self), ret_ty_idx);
+        return;
+    }
+    // 引数なしの関数のノードを作成する
+    assemble_func_node(self, def_name_idx, make_null_param_node(self), ret_ty_idx);
+}
+
 // 呼び出し元では、必ずトークンが TK_Identでなければいけない
 // 引数`def_name_idx`は定義の名前 
 int parse_def_syntax(struct Parser* self, const int def_name_idx) {
@@ -126,25 +139,13 @@ int parse_def_syntax(struct Parser* self, const int def_name_idx) {
             }    
             break;
         case TK_Ident:
-            const NodeIdx ret_ty_idx = parse_value_ty_node(self);
-            const struct Tkn* curr_tkn = current_tkn(self);
-
-            switch (curr_tkn->kind) {
-                case TK_LParen:
-                case TK_LBrace:
-                    if (curr_tkn->kind == TK_LParen) {
-                        advance_tkn(self);
-                        // 関数のノードを作成
-                        assemble_func_node(self, def_name_idx, parse_func_param_syntax(self), ret_ty_idx);
-                        return 0;
-                    }
-                    // 引数なしの関数のノードを作成する
-                    assemble_func_node(self, def_name_idx, make_null_param_node(self), ret_ty_idx);
-                    return 0;
-                default:
-                    break;
+            const NodeIdx ty_idx = parse_value_ty_node(self);
+            TryNull(current_tkn(self));
+            const enum TknKind k = current_tkn(self)->kind;
+            if (k == TK_LParen || k == TK_LBrace) {
+                make_param_node(self, def_name_idx, ty_idx);
+                return 0;
             }
-            NodeIdx ty_idx = parse_value_ty_node(self);
             int def_idx = push_nodes(&self->nodes, DefVar, def_name_idx, ty_idx);
             // メモリのエラーのため、-1を返す
             if (def_idx == -1) return -1;

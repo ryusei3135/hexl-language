@@ -161,6 +161,23 @@ int assemble_calcul_asmcode(const struct Instructions* ir, const NodeIdx idx) {
 }
 
 int assemble_one_operand_asmcode(const struct Instructions* ir, const NodeIdx idx) {
+    // i32の値(定数以外)をi64で返すときは、符号拡張する
+    const NodeIdx val = ir->left_idx[idx];
+    if (ir->kinds[idx] == IRK_Ret && ir->types[idx] == IRT_I64 &&
+        value_type(ir, val) == IRT_I32) {
+        NodeIdx def_idx;
+        if (find_stack_def(ir, val) != -1 ||
+            search_node_is_val(ir, val, &def_idx) != OK_ConstNum) {
+            char* src = make_operand(ir, val, IRT_I32);
+            if (src == NULL) {
+                return -1;
+            }
+            append_buf_format("movslq %s, %%rax\n    leave\n    ret\n", src);
+            free(src);
+            return 0;
+        }
+    }
+
     char* dst = make_operand(ir, ir->left_idx[idx], ir->types[idx]);
     if (dst == NULL) {
         return -1;
