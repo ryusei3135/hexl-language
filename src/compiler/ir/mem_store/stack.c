@@ -20,11 +20,11 @@ int inject_stack_alloc(struct IR* self, const NodeIdx base_ty_idx, NodeIdx* out,
     *out = self->val_idx_count;
 
     // stackフレームのどこに配置するかのidx
-    const NodeIdx idx = get_stack_frame_idx(&self->ssa, s);
+    const NodeIdx stack_frame_info_idx = get_stack_frame_idx(&self->ssa, s);
     
     if (push_ssa_ir(
             &self->ssa, IRK_Mem, IRT_STACK,
-            base_ty_idx, idx, 0) == -1) {
+            base_ty_idx, stack_frame_info_idx, 0) == -1) {
         return -1;
     }
 

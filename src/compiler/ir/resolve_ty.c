@@ -49,7 +49,7 @@ int resolve_ty_byte(const enum OpSize s) {
             return 8;
     }
 
-    LOG_ERR("未知の型");
+    LOG_ERR("未知の型 %d", s);
     exit(1);
 }
 

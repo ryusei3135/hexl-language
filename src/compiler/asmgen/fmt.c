@@ -22,6 +22,7 @@ enum OpSize convert_irtype_to_opsize(const enum InstructionType s) {
 
 char convert_irtype_to_suffix(const enum InstructionType s) {
     switch (s) {
+        case IRT_I8: return 'b';
         case IRT_I32: return 'l';
         case IRT_I64: return 'q';
         default:

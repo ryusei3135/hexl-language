@@ -114,3 +114,12 @@ int assemble_one_operand_asmcode(const struct Instructions* ir, const NodeIdx id
     free(dst);
     return 0;
 }
+
+int assemble_stack_var_code(const struct Instructions* ir, const NodeIdx idx, const int offset) {
+    char* src = make_operand(ir, ir->left_idx[idx]);
+    const char size_suffix = convert_irtype_to_suffix(ir->val_idx[idx]);
+
+    append_buf_format(assign_stack_fmt, size_suffix, src, offset);
+    free(src);
+    return 0;
+}

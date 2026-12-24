@@ -42,7 +42,7 @@ static int init_ir_stack_frame(struct Instructions* self) {
     }
 
     self->stack_frame_cap = INIT_MALLOC_MEM_LEN;
-    self->stack_frame_len = 0;
+    self->stack_frame_len = -1;
     self->alloc_len = 8;
     self->alloc_counter = 0;
     return 0;
@@ -169,11 +169,12 @@ int make_new_stack_frame(struct Instructions* self) {
 // stackのサイズとアライメントを調整する
 int get_stack_frame_idx(struct Instructions* self, const enum OpSize new_size) {
     self->alloc_counter++;
-    
+
     enum OpSize* now_frame = self->stack_frame[self->stack_frame_len];
     if (self->stack_frame_idx == -1) {
         self->alloc_len += resolve_ty_byte(new_size);
         self->stack_frame_idx = 0;
+        
         now_frame[self->stack_frame_idx] = new_size;
         return self->stack_frame_idx;
     }
@@ -223,7 +224,6 @@ int init_IR(struct IR* ir, struct Nodes* n, struct Scopes* s, struct FuncNodes* 
     ir->nodes = n;
     ir->scopes = s;
     ir->func_nodes = f;
-    ir->val_idx_count = 0;
     // スコープ内で使うスタックを数える
     ir->val_idx_count = 0;
     return 0;

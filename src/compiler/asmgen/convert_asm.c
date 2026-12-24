@@ -7,7 +7,7 @@
 
 #include "asmgen.h"
 #include "ssa.h"
-
+#include "ir.h"
 #include "asmgen_common.h"
 
 
@@ -18,10 +18,13 @@ int convert_ssa_to_asmcode(
     init_reg_allocator(16);
     reserv_reg(4);
     reserv_reg(5);
+    uint32_t stack_count = 0;
+    int func_count = -1;
 
     for (uint32_t i = 0; i < ir->ir_len; i++) {
         switch (ir->kinds[i]) {
             case IRK_Label:
+                func_count++;
                 fmt_label_asmcode(ir->left_idx[i]);
                 printf("%d sf\n", ir->right_idx[i]);
                 append_buf_format(stack_frame_start(), ir->right_idx[i]);
@@ -54,6 +57,16 @@ int convert_ssa_to_asmcode(
             case IRK_END_FUNC:
                 append_buf_format(stack_frame_end());
                 push_asmcode_to_stack(self);
+                break;
+            case IRK_Mem:
+                if (ir->types[i] == IRT_STACK) {
+                    push_space_for_buf();
+                    stack_count += resolve_ty_byte(ir->stack_frame[func_count][ir->left_idx[i]]);
+                    assemble_stack_var_code(ir, ir->val_idx[i], -stack_count);
+                    push_asmcode_to_stack(self);
+                } else {
+                    LOG_ERR("未対応");
+                }
                 break;
             default:
                 LOG_ERR("mada %d", ir->kinds[i]);
