@@ -37,6 +37,8 @@ typedef unsigned int NodeIdx;
     NodeIdx* (tmp) = (NodeIdx*)realloc(\
         (ptr), sizeof(NodeIdx) * (size_t)new_cap);
 
+#define MALLOC_NODE_IDX (NodeIdx*)malloc(sizeof(NodeIdx) * INIT_MALLOC_MEM_LEN)
+
 #define LOG_ERR(fmt, ...) \
     fprintf(stderr, "[%s:%d (%s)] " fmt "\n", __FILE__, __LINE__, __func__, ##__VA_ARGS__)
 

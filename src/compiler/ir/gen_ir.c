@@ -5,6 +5,8 @@
 #include "ir.h"
 #include "ssa.h"
 
+#include "def_tables/def_tables.h"
+
 
 // `gen_expr`関数の戻り値がエラーならエラーを返す
 #define TRY_GEN_EXPR(func)\
@@ -21,14 +23,21 @@ static int gen_expr(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_id
         return ErrOutOfRange;
     }
 
-    if (nodes->kind[node_idx] == NumLiteral) {
-        if (self->val_idx_count == UINT32_MAX) {
-            LOG_ERR("IRの値idxが上限に達しました");
-            return ErrOutOfRange;
-        }
+    switch (nodes->kind[node_idx]) {
+        case NumLiteral:
+            if (self->val_idx_count == UINT32_MAX) {
+                LOG_ERR("IRの値idxが上限に達しました");
+                return ErrOutOfRange;
+            }
 
-        *out_value = gen_calcul_ir_node(self, IRK_Mov, ty_idx, nodes->left[node_idx], UINT32_MAX);
-        return 0;
+            *out_value = gen_calcul_ir_node(self, IRK_Mov, ty_idx, nodes->left[node_idx], UINT32_MAX);
+            return 0;
+        case Var:
+            const NodeIdx var_def_idx = get_var_def_idx(self->var_table, nodes->left[node_idx]);
+            *out_value = gen_calcul_ir_node(self, IRK_Mov, ty_idx, var_def_idx, UINT32_MAX);
+            return 0;
+        default:
+            break;
     }
 
     enum InstructionKind ik;
@@ -101,6 +110,12 @@ static int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const N
                     const int is_ret = nodes->kind[ty_idx] == RetTy;
                     TRY_GEN_EXPR(gen_expr(
                         self, is_ret ? ret_ty_idx : ty_idx, nodes->right[stmt_idx], &result));
+
+                    // 定義された変数の情報を登録
+                    if (push_var_info(self->var_table, nodes->left[def_var_idx], result) == ErrMemAllocFailed) {
+                        return ErrMemAllocFailed;
+                    }
+                
                     if (is_ret) {
                         const int r = push_ssa_ir(
                             &self->ssa, IRK_Ret, IRT_I32, 0, result, 0);

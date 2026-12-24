@@ -117,7 +117,7 @@ NodeIdx gen_calcul_ir_node(
                 return UINT32_MAX;
             }
             if (push_ssa_ir(
-                    &self->ssa, k, var_ty_kind, val, left, right) < 0) {
+                    &self->ssa, k, var_ty_kind, val, nodes->left[left], right) < 0) {
                 LOG_ERR("IR命令の追加に失敗しました");
                 return UINT32_MAX;
             }

@@ -3,8 +3,6 @@
 #include <limits.h>
 
 
-#define MALLOC_NODE_IDX (NodeIdx*)malloc(sizeof(NodeIdx) * INIT_MALLOC_MEM_LEN)
-
 // scope
 int init_scopes(struct Scopes* self) {
     if (self == NULL) {
@@ -208,8 +206,6 @@ int push_func_nodes(
     self->node_len++;
     return 0;
 }
-
-#undef MALLOC_NODE_IDX
 
 
 const char* get_node_kind_txt(const enum NodeKind kind) {

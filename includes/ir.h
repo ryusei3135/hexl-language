@@ -10,6 +10,8 @@ struct IR {
     struct Nodes* nodes;
     struct Scopes* scopes;
     struct FuncNodes* func_nodes;
+    // ir/def_tables/def_var.hで定義
+    struct VarTable* var_table;
 
     uint32_t val_idx_count;
     uint32_t count_stack_size;

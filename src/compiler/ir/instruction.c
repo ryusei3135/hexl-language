@@ -6,6 +6,7 @@
 #include "ssa.h"
 #include "ir.h"
 #include "asmgen.h"
+#include "def_tables/def_tables.h"
 
 
 // スタックフレームのメモリを解放
@@ -53,9 +54,9 @@ static int init_instructions(struct Instructions* ir) {
     ir->ir_cap = 0;
     ir->kinds = (enum InstructionKind*)malloc(sizeof(enum InstructionKind) * INIT_MALLOC_MEM_LEN);
     ir->types = (enum InstructionType*)malloc(sizeof(enum InstructionType) * INIT_MALLOC_MEM_LEN);
-    ir->val_idx = (NodeIdx*)malloc(sizeof(NodeIdx) * INIT_MALLOC_MEM_LEN);
-    ir->left_idx = (NodeIdx*)malloc(sizeof(NodeIdx) * INIT_MALLOC_MEM_LEN);
-    ir->right_idx = (NodeIdx*)malloc(sizeof(NodeIdx) * INIT_MALLOC_MEM_LEN);
+    ir->val_idx = MALLOC_NODE_IDX;
+    ir->left_idx = MALLOC_NODE_IDX;
+    ir->right_idx = MALLOC_NODE_IDX;
 
     if (ir->kinds == NULL || ir->types == NULL || ir->left_idx == NULL ||
         ir->right_idx == NULL || ir->val_idx == NULL) {
@@ -204,27 +205,34 @@ int get_stack_frame_idx(struct Instructions* self, const enum OpSize new_size) {
 
 
 // ここで、パーサーで作った情報はすべて解放する
-void del_IR(struct IR* ir) {
-    del_instructions(&ir->ssa);
-    del_nodes(ir->nodes);
-    del_scopes(ir->scopes);
-    del_func_nodes(ir->func_nodes);
+void del_IR(struct IR* self) {
+    del_instructions(&self->ssa);
+    del_nodes(self->nodes);
+    del_scopes(self->scopes);
+    del_func_nodes(self->func_nodes);
+    del_var_table(self->var_table);
 }
 
 
-int init_IR(struct IR* ir, struct Nodes* n, struct Scopes* s, struct FuncNodes* f) {
+int init_IR(struct IR* self, struct Nodes* n, struct Scopes* s, struct FuncNodes* f) {
     // 確保が失敗した場合、パーサーで作成したメモリをすべて解放する
     // だがパーサー本体は海保しない
-    if (init_instructions(&ir->ssa) == -1) {
+    if (init_instructions(&self->ssa) == ErrMemAllocFailed) {
         del_nodes(n);
         del_scopes(s);
         del_func_nodes(f);
-        return -1;
+        return ErrMemAllocFailed;
     }
-    ir->nodes = n;
-    ir->scopes = s;
-    ir->func_nodes = f;
+
+    if (init_var_table(self->var_table) == ErrMemAllocFailed) {
+        del_nodes(n);
+        del_scopes(s);
+        del_func_nodes(f);
+    }
+    self->nodes = n;
+    self->scopes = s;
+    self->func_nodes = f;
     // スコープ内で使うスタックを数える
-    ir->val_idx_count = 0;
+    self->val_idx_count = 0;
     return 0;
 }
