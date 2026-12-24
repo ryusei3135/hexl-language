@@ -32,6 +32,8 @@ enum InstructionType {
 struct Instructions {
     enum InstructionKind* kinds;
     enum InstructionType* types;
+    // 公開する定義のリストstr_tableのidx
+    uint32_t* global_def_list;
     // stackの変数はここを参照する
     // 詳細は、src/compiler/ir/mem_store/README.md
     enum OpSize** stack_frame;
@@ -44,6 +46,9 @@ struct Instructions {
     // stack_frame自体の長さ
     uint32_t stack_frame_cap;
     uint32_t stack_frame_len;
+    // global_def_listの情報
+    uint32_t global_list_cap;
+    uint32_t global_list_len;
 
     NodeIdx* val_idx;
     NodeIdx* left_idx;

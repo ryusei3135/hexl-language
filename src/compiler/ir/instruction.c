@@ -25,6 +25,8 @@ static void del_instructions(struct Instructions* self) {
     free(self->kinds);
     free(self->types);
 
+    free(self->global_def_list);
+
     del_stack_frame(self);
 }
 
@@ -61,6 +63,15 @@ static int init_instructions(struct Instructions* ir) {
     if (ir->kinds == NULL || ir->types == NULL || ir->left_idx == NULL ||
         ir->right_idx == NULL || ir->val_idx == NULL) {
         LOG_ERR("メモリの確保失敗");
+        del_instructions(ir);
+        return ErrMemAllocFailed;
+    }
+
+    ir->global_def_list = MALLOC_NODE_IDX;
+    ir->global_list_cap = INIT_MALLOC_MEM_LEN;
+    ir->global_list_len = 0;
+
+    if (ir->global_def_list == NULL) {
         del_instructions(ir);
         return ErrMemAllocFailed;
     }
@@ -136,6 +147,23 @@ int push_ssa_ir(
     self->kinds[len] = k;
     self->types[len] = t;
     self->ir_len++;
+    return 0;
+}
+
+// グローバルな定義のリスト def_idxはstr_tableのidx
+// メモリ確保が失敗したばあいメモリの解放はdelでやる
+int push_global_def(struct Instructions* self, const NodeIdx def_idx) {
+    if (self->global_list_cap <= self->global_list_len) {
+        int new_cap = self->global_list_cap + INIT_MALLOC_MEM_LEN;
+        REALLOC_NODE_IDX(list, self->global_def_list);
+        if (list == NULL) {
+            return -1;
+        }
+        self->global_def_list = list;
+        self->global_list_cap = new_cap;
+    }
+    self->global_def_list[self->global_list_len] = def_idx;
+    self->global_list_len++;
     return 0;
 }
 

@@ -23,6 +23,7 @@ void del_IR(struct IR* ir);
 int init_IR(struct IR* ir, struct Nodes* n, struct Scopes* s, struct FuncNodes* f);
 int gen_ssa_ir(struct IR* ir);
 int make_new_stack_frame(struct Instructions* self);
+int push_global_def(struct Instructions* self, const NodeIdx def_idx);
 int get_stack_frame_idx(struct Instructions* self, const enum OpSize new_size);
 
 // resolve_ty.c
@@ -35,3 +36,4 @@ NodeIdx gen_calcul_ir_node(
     const NodeIdx left,
     const NodeIdx right
 );
+NodeIdx resolve_func_ret_ty(struct IR* self, const NodeIdx idx);

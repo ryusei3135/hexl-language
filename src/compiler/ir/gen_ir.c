@@ -182,8 +182,12 @@ int gen_ssa_ir(struct IR* self) {
             return -1;
         }
         
-        if (gen_scope_expr(self, self->func_nodes->body_start[i],
-                self->func_nodes->ret_ty_idx[i]) < 0) {
+        uint32_t result = resolve_func_ret_ty(self, i);
+        if ((int)result < 0) {
+            return (int)result;
+        }
+
+        if (gen_scope_expr(self, self->func_nodes->body_start[i], result) < 0) {
             return -1;
         }
         

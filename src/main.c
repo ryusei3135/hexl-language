@@ -63,7 +63,8 @@ static int run(const char* src, size_t len) {
         del_parser(&parser_data);
         return -1;
     }
-    if (convert_ssa_to_asmcode(&asmgen, &ir.ssa) == -1 ||
+    if (convert_global_def_asmcode(&asmgen, &ir.ssa) == -1 ||
+        convert_ssa_to_asmcode(&asmgen, &ir.ssa) == -1 ||
         write_asm_code(&asmgen) != 0) {
         del_asmgen(&asmgen);
         lex_del();

@@ -11,6 +11,24 @@
 #include "asmgen_common.h"
 
 
+// 公開するアセンブリコードの生成
+int convert_global_def_asmcode(struct AsmGen* self, const struct Instructions* ir) {
+    if (ir->global_list_len == 0) {
+        return 0;
+    }
+    int result;
+
+    const NodeIdx* list = ir->global_def_list;
+
+    for (uint32_t idx = 0; idx < ir->global_list_len; idx++) {
+        if ((result = append_buf_format(".globl %s\n", str_table_get(list[idx]))) < 0) {
+            return result;
+        }
+    }
+
+    return push_asmcode_to_stack(self);
+}
+
 int convert_ssa_to_asmcode(
     struct AsmGen* self,
     const struct Instructions* ir

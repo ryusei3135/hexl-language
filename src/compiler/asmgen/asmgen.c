@@ -143,8 +143,8 @@ int push_asmcode_to_stack(struct AsmGen* self) {
 
     // stackからあふれるので、ヒープに移す、
     if (self->stack_code_len + buf_len >= STACK_ASMCODE_CAP) {
-        if (push_asmcode_to_heap(self, self->stack_asmcode, self->stack_code_len) == -1) {
-            return -1;
+        if (push_asmcode_to_heap(self, self->stack_asmcode, self->stack_code_len) == ErrMemAllocFailed) {
+            return ErrMemAllocFailed;
         }
         self->stack_code_len = 0;
     }
