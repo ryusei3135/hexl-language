@@ -10,10 +10,13 @@
 
 // `gen_expr`関数の戻り値がエラーならエラーを返す
 #define TRY_GEN_EXPR(func)\
-    if ((func) < 0) {\
-        LOG_ERR("IR ERR -> %d", (func));\
-        return (func);\
-    }
+    do {\
+        const int try_r_ = (func);\
+        if (try_r_ < 0) {\
+            LOG_ERR("IR ERR -> %d", try_r_);\
+            return try_r_;\
+        }\
+    } while (0)
 
 
 static int gen_expr(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx* out_value) {
@@ -31,10 +34,15 @@ static int gen_expr(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_id
             }
 
             *out_value = gen_calcul_ir_node(self, IRK_Mov, ty_idx, nodes->left[node_idx], UINT32_MAX);
-            return 0;
+            return *out_value == UINT32_MAX ? -1 : 0;
         case Var:
             const NodeIdx var_def_idx = get_var_def_idx(self->var_table, nodes->left[node_idx]);
-            *out_value = gen_calcul_ir_node(self, IRK_Mov, ty_idx, var_def_idx, UINT32_MAX);
+            if (var_def_idx == UINT32_MAX) {
+                LOG_ERR("未定義の変数です: %s", str_table_get(nodes->left[node_idx]));
+                return -1;
+            }
+            // 変数はすでに値IDを持っているので、命令を増やさずそのまま使う
+            *out_value = var_def_idx;
             return 0;
         default:
             break;
@@ -62,7 +70,7 @@ static int gen_expr(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_id
     }
 
     *out_value = gen_calcul_ir_node(self, ik, ty_idx, left_value, right_value);
-    return 0;
+    return *out_value == UINT32_MAX ? -1 : 0;
 }
 
 // `ret_ty_idx`はこのスコープを持つ関数の戻り値の型
@@ -147,6 +155,8 @@ int gen_ssa_ir(struct IR* self) {
         if (make_new_stack_frame(&self->ssa) == -1) {
             return -1;
         }
+        // 変数は関数ごとに独立
+        self->var_table->len = 0;
         // ラベルを生成
         const uint32_t label_idx = self->ssa.ir_len;
         if (push_ssa_ir(&self->ssa, IRK_Label, IRT_FUNC, 0, self->func_nodes->func_name_idx[i], 0) == -1) {
@@ -154,7 +164,7 @@ int gen_ssa_ir(struct IR* self) {
         }
         
         if (gen_scope_expr(self, self->func_nodes->body_start[i],
-                self->func_nodes->ret_ty_idx[i]) == -1) {
+                self->func_nodes->ret_ty_idx[i]) < 0) {
             return -1;
         }
         

@@ -36,6 +36,7 @@ NodeIdx parse_ty_node(struct Parser* self) {
         } while(0);
 
     const struct Tkn* now_tkn = current_tkn(self);
+    TryNull(now_tkn);
     int ty_name_idx = -1;
     
     // 型の名前を取得 `ident`出ないならコンパイルエラー
@@ -46,6 +47,7 @@ NodeIdx parse_ty_node(struct Parser* self) {
             advance_tkn(self);
             const NodeIdx idx = parse_value_ty_node(self);
 
+            TryNull(current_tkn(self));
             if (current_tkn(self)->kind == TK_RBracket) {
                 advance_tkn(self);
                 return push_nodes(&self->nodes, MemStack, idx, 0);
@@ -73,6 +75,7 @@ NodeIdx parse_ty_node(struct Parser* self) {
 
     for (;;) {
         const struct Tkn* t = next_tkn(self);
+        TryNull(t);
 
         switch (t->kind) {
             case TK_Asterisk:

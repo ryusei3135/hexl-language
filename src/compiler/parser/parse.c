@@ -43,6 +43,7 @@ void parser(struct Parser* self) {
                 break;
             default:
                 LOG_ERR("このトークンは使えません %s", TK_NAME[now_tkn->kind]);
+                exit(1);
         }
     }
 }

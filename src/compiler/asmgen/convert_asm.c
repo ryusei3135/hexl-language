@@ -25,6 +25,7 @@ int convert_ssa_to_asmcode(
         switch (ir->kinds[i]) {
             case IRK_Label:
                 func_count++;
+                stack_count = 0;
                 fmt_label_asmcode(ir->left_idx[i]);
                 printf("%d sf\n", ir->right_idx[i]);
                 append_buf_format(stack_frame_start(), ir->right_idx[i]);
@@ -62,7 +63,8 @@ int convert_ssa_to_asmcode(
                 if (ir->types[i] == IRT_STACK) {
                     push_space_for_buf();
                     stack_count += resolve_ty_byte(ir->stack_frame[func_count][ir->left_idx[i]]);
-                    assemble_stack_var_code(ir, ir->val_idx[i], -stack_count);
+                    if (assemble_stack_var_code(ir, i, -(int)stack_count) == -1)
+                        return -1;
                     push_asmcode_to_stack(self);
                 } else {
                     LOG_ERR("未対応");

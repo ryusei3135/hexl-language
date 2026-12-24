@@ -19,7 +19,7 @@ static const char* const x64_mnemonic_map[] = {
 };
 
 
-static const char*const assign_stack_fmt = "mov%c %s, %d(%rbp)\n";
+static const char*const assign_stack_fmt = "mov%c %s, %d(%%rbp)\n";
 
 // x64/get_x64_fmt.c
 const char* get_x64_mnemonic_txt(enum InstructionKind mnemo);

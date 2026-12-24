@@ -103,11 +103,13 @@ static inline void assemble_func_node(
 // 呼び出し元では、必ずトークンが TK_Identでなければいけない
 // 引数`def_name_idx`は定義の名前 
 int parse_def_syntax(struct Parser* self, const int def_name_idx) {
+    TryNull(current_tkn(self));
     if (GET_TKN_KIND(self) != TK_Colon) {
         LOG_ERR("：がありません");
         return PE_DefSynColonNotFound;
     }
     self->idx++;
+    TryNull(current_tkn(self));
 
     switch (GET_TKN_KIND(self)) {
         case TK_LBrace: {
@@ -124,6 +126,7 @@ int parse_def_syntax(struct Parser* self, const int def_name_idx) {
             }    
             break;
         case TK_Ident:
+            TryNull(peek_tkn(self));
             const enum TknKind k = peek_tkn(self)->kind;
             switch (k) {
                 case TK_LParen:

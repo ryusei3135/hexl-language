@@ -20,10 +20,12 @@ int parse_scope_expr(struct Parser* self) {
             case TK_Ident:
                 const NodeIdx name_idx = token->val_idx;
                 const struct Tkn* tkn = next_tkn(self);
+                TryNull(tkn);
                 switch (tkn->kind) {
                     case TK_Colon:
                         advance_tkn(self);
                         NodeIdx ty_idx = parse_ty_node(self);
+                        TryNull(current_tkn(self));
                         if (current_tkn(self)->kind != TK_Equal) {
                             LOG_ERR("JJJ");
                             exit(1);

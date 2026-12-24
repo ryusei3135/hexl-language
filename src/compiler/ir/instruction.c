@@ -211,6 +211,8 @@ void del_IR(struct IR* self) {
     del_scopes(self->scopes);
     del_func_nodes(self->func_nodes);
     del_var_table(self->var_table);
+    free(self->var_table);
+    self->var_table = NULL;
 }
 
 
@@ -224,10 +226,16 @@ int init_IR(struct IR* self, struct Nodes* n, struct Scopes* s, struct FuncNodes
         return ErrMemAllocFailed;
     }
 
-    if (init_var_table(self->var_table) == ErrMemAllocFailed) {
+    // var_table はポインタなので、使う前に本体を確保する
+    self->var_table = calloc(1, sizeof(*self->var_table));
+    if (self->var_table == NULL || init_var_table(self->var_table) == ErrMemAllocFailed) {
+        free(self->var_table);
+        self->var_table = NULL;
+        del_instructions(&self->ssa);
         del_nodes(n);
         del_scopes(s);
         del_func_nodes(f);
+        return ErrMemAllocFailed;
     }
     self->nodes = n;
     self->scopes = s;

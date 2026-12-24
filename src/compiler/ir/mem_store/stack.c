@@ -17,7 +17,8 @@ int inject_stack_alloc(struct IR* self, const NodeIdx base_ty_idx, NodeIdx* out,
         return -1;
     }
 
-    *out = self->val_idx_count;
+    // スタックに置いても値IDは元の値のまま(新しいIDは定義されない)
+    *out = base_ty_idx;
 
     // stackフレームのどこに配置するかのidx
     const NodeIdx stack_frame_info_idx = get_stack_frame_idx(&self->ssa, s);

@@ -16,7 +16,6 @@ enum OperandKind search_node_is_val(
 ) {
     if (idx == UINT32_MAX) {
         LOG_ERR("不正な値が入力されました、idx = %u", idx);
-        LOG_ERR("value ir -> %d", ir->kinds[idx]);
         exit(1);
     }
 

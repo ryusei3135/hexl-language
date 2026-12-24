@@ -116,8 +116,14 @@ int assemble_one_operand_asmcode(const struct Instructions* ir, const NodeIdx id
 }
 
 int assemble_stack_var_code(const struct Instructions* ir, const NodeIdx idx, const int offset) {
-    char* src = make_operand(ir, ir->left_idx[idx]);
-    const char size_suffix = convert_irtype_to_suffix(ir->val_idx[idx]);
+    // idx は IRK_Mem 命令の位置。val_idx がスタックに置く値のID
+    NodeIdx def_idx;
+    search_node_is_val(ir, ir->val_idx[idx], &def_idx);
+    char* src = make_operand(ir, ir->val_idx[idx]);
+    if (src == NULL) {
+        return -1;
+    }
+    const char size_suffix = convert_irtype_to_suffix(ir->types[def_idx]);
 
     append_buf_format(assign_stack_fmt, size_suffix, src, offset);
     free(src);

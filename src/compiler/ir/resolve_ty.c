@@ -96,7 +96,7 @@ NodeIdx gen_calcul_ir_node(
 ) {
     if (self == NULL || self->nodes == NULL ||
         ty_idx >= (NodeIdx)self->nodes->node_len) {
-        LOG_ERR("型ノードのidxが不正です: %s", get_node_kind_txt(self->nodes->kind[ty_idx]));
+        LOG_ERR("型ノードのidxが不正です: %u", ty_idx);
         return UINT32_MAX;
     }
 
@@ -117,7 +117,7 @@ NodeIdx gen_calcul_ir_node(
                 return UINT32_MAX;
             }
             if (push_ssa_ir(
-                    &self->ssa, k, var_ty_kind, val, nodes->left[left], right) < 0) {
+                    &self->ssa, k, var_ty_kind, val, left, right) < 0) {
                 LOG_ERR("IR命令の追加に失敗しました");
                 return UINT32_MAX;
             }
@@ -129,8 +129,13 @@ NodeIdx gen_calcul_ir_node(
         case MemStack:
             const NodeIdx mem_size_idx = nodes->left[ty_idx];
             const NodeIdx base = gen_calcul_ir_node(self, k, mem_size_idx, left, right);
+            if (base == UINT32_MAX) {
+                return UINT32_MAX;
+            }
             NodeIdx out;
-            inject_stack_alloc(self, base, &out, convert_ty_idx_to_opsize(nodes->left[mem_size_idx]));
+            if (inject_stack_alloc(self, base, &out, convert_ty_idx_to_opsize(nodes->left[mem_size_idx])) < 0) {
+                return UINT32_MAX;
+            }
 
             return out;
         default:
