@@ -38,6 +38,7 @@ NodeIdx parse_ty_node(struct Parser* self) {
     const struct Tkn* now_tkn = current_tkn(self);
     TryNull(now_tkn);
     int ty_name_idx = -1;
+    int is_pub_ty = -1;
     
     // 型の名前を取得 `ident`出ないならコンパイルエラー
     // `[`ならスタックに配置する型
@@ -58,6 +59,12 @@ NodeIdx parse_ty_node(struct Parser* self) {
         case TK_Ident:
             // 文字列テーブルからの参照
             ty_name_idx = now_tkn->val_idx;
+
+            if (strcmp(str_table_get(ty_name_idx), "pub") == 0) {
+                is_pub_ty = 1;
+                ty_name_idx = next_tkn(self)->val_idx;
+                break;
+            }
             // `ret`はキーワードではなく型。`*`や`owner`などは付けられない
             if (strcmp(str_table_get(ty_name_idx), "ret") == 0) {
                 advance_tkn(self);
@@ -69,7 +76,11 @@ NodeIdx parse_ty_node(struct Parser* self) {
             exit(1);
     }
 
-    const int base_ty_idx = push_nodes(&self->nodes, TyName, ty_name_idx, 0);
+    int base_ty_idx = push_nodes(&self->nodes, TyName, ty_name_idx, UINT32_MAX);
+    if (is_pub_ty == 1) {
+        is_pub_ty = -1;
+        base_ty_idx = push_nodes(&self->nodes, PubTy, base_ty_idx, UINT32_MAX);
+    }
     // ポインタの数を数える
     int ptr_count = 0;
 

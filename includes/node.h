@@ -26,6 +26,7 @@ enum NodeKind: char {
     NullTy,
     Ptr,
     MemStack,
+    PubTy,
     // 戻り値を表す型 `ret`
     RetTy,
     // left= base ty
