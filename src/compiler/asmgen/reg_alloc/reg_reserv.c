@@ -33,6 +33,7 @@ int release_reg_by_val_idx(NodeIdx val_idx) {
             if (reg_alloc.reg_room[idx] == RS_InUsed) {
                 reg_alloc.reg_room[idx] = RS_Available;
                 reg_alloc.reg_idx_bind[idx] = -1;
+                return 0;
             } else {
                 LOG_ERR("このレジスタはすでに空いています dobule free");
                 return -4;

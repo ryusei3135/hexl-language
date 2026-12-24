@@ -15,7 +15,7 @@ static const char* const x64_register_map[DQ + 1][16] = {
 
 // ssa.hの`InstructionKind`と一致する必要がある
 static const char* const x64_mnemonic_map[] = {
-    "add", "sub", "mul", "div", "mov", "ret"
+    "add", "sub", "imul", "div", "mov", "ret"
 };
 
 

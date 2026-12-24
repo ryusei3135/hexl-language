@@ -3,7 +3,6 @@
 
 
 static const char* one_operand_fmt = "%s %s\n";
-static const char* two_operand_fmt = "%s %s, %s\n";
 
 // エラーはNULLを返す
 static char* make_operand(const struct Instructions* ir, const NodeIdx idx) {
@@ -32,28 +31,34 @@ static char* make_operand(const struct Instructions* ir, const NodeIdx idx) {
     return NULL;
 }
 
-void assemble_mov_asmcode(const struct Instructions* ir, const NodeIdx idx) {
-    save_buf_len();
-    if (fmt_attach_size_to_mnemo(ir->kinds[idx], ir->types[idx]) == -1) {
-        LOG_ERR("err");
+// `val` が `idx` より後の命令で使われるか
+static int is_used_after(const struct Instructions* ir, const NodeIdx val, const NodeIdx idx) {
+    for (NodeIdx i = idx + 1; i < ir->ir_len; i++) {
+        switch (ir->kinds[i]) {
+            case IRK_Add:
+            case IRK_Sub:
+            case IRK_Mul:
+            case IRK_Div:
+                if (ir->left_idx[i] == val || ir->right_idx[i] == val) return 1;
+                break;
+            case IRK_Ret:
+                if (ir->left_idx[i] == val) return 1;
+                break;
+            case IRK_Mem:
+                if (ir->val_idx[i] == val) return 1;
+                break;
+            default:
+                break;
+        }
     }
-    char* mnemo = copy_buf_since_saved_len();
-    int dst_reg = bind_reg_to_val_idx(ir->val_idx[idx]);
+    return 0;
+}
 
-    // オペランドを作成する
-    switch (ir->types[idx]) {
-        case IRT_I32:
-        case IRT_I64:
-            fmt_numliteral_val(ir->left_idx[idx]);
-            char* src = copy_buf_since_saved_len();
-            const char* dst = get_x64_register_txt(dst_reg, convert_irtype_to_opsize(ir->types[idx]));
-            append_buf_format(two_operand_fmt, mnemo, src, dst);
-            free(src);
-            break;
-        default:
-            LOG_ERR("未対応の種類: %d\n", ir->kinds[idx]);
+// これ以上使わない値のレジスタを解放する(定数はレジスタを持たない)
+void release_dead_reg(const struct Instructions* ir, const NodeIdx val, const NodeIdx idx) {
+    if (find_reg_idx_by_val_idx(val) != -1 && !is_used_after(ir, val, idx)) {
+        release_reg_by_val_idx(val);
     }
-    free(mnemo);
 }
 
 // 計算系のアセンブリコードを出力
@@ -77,9 +82,25 @@ int assemble_calcul_asmcode(const struct Instructions* ir, const NodeIdx idx) {
                 free(mnemo);
                 return -1;
             }
+            // 左辺がここで最後なら、そのレジスタを結果に使い回せる。
+            // 右辺は `mov 左辺, dst` で壊さないよう、dstを決めた後で解放する
+            release_dead_reg(ir, ir->left_idx[idx], idx);
             int dst_reg = bind_reg_to_val_idx(ir->val_idx[idx]);
+            if (dst_reg == -1) {
+                LOG_ERR("レジスタが足りません(stackへの退避は未実装)");
+                free(src1);
+                free(src2);
+                free(mnemo);
+                return -1;
+            }
             const char* dst = get_x64_register_txt(dst_reg, convert_irtype_to_opsize(ir->types[idx]));
-            append_buf_format(get_x64_calcul_fmt(), size_suffix, src1, dst, mnemo, src2, dst);
+            if (strcmp(src1, dst) == 0) {
+                append_buf_format("%s %s, %s\n", mnemo, src2, dst);
+            } else {
+                append_buf_format(get_x64_calcul_fmt(), size_suffix, src1, dst, mnemo, src2, dst);
+            }
+            release_dead_reg(ir, ir->right_idx[idx], idx);
+            release_dead_reg(ir, ir->val_idx[idx], idx);
             free(src1);
             free(src2);
             break;
@@ -102,6 +123,7 @@ int assemble_one_operand_asmcode(const struct Instructions* ir, const NodeIdx id
     if (dst_reg != 0) {
         char size_suffix = convert_irtype_to_suffix(ir->types[idx]);
         append_buf_format(get_x64_mov_fmt(), size_suffix, dst, result);
+        push_space_for_buf();
     }
 
     if (ir->kinds[idx] == IRK_Ret) {
@@ -127,5 +149,6 @@ int assemble_stack_var_code(const struct Instructions* ir, const NodeIdx idx, co
 
     append_buf_format(assign_stack_fmt, size_suffix, src, offset);
     free(src);
+    release_dead_reg(ir, ir->val_idx[idx], idx);
     return 0;
 }

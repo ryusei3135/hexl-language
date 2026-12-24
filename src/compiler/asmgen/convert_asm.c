@@ -46,9 +46,7 @@ int convert_ssa_to_asmcode(
                 push_asmcode_to_stack(self);
                 break;
             case IRK_Mov:
-                push_space_for_buf();
-                assemble_mov_asmcode(ir, i);
-                push_asmcode_to_stack(self);
+                // 定数は使う側で即値として埋め込むので、命令もレジスタも不要
                 break;
             case IRK_Ret:
                 push_space_for_buf();
