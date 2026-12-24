@@ -126,13 +126,13 @@ int parse_def_syntax(struct Parser* self, const int def_name_idx) {
             }    
             break;
         case TK_Ident:
-            TryNull(peek_tkn(self));
-            const enum TknKind k = peek_tkn(self)->kind;
-            switch (k) {
+            const NodeIdx ret_ty_idx = parse_value_ty_node(self);
+            const struct Tkn* curr_tkn = current_tkn(self);
+
+            switch (curr_tkn->kind) {
                 case TK_LParen:
                 case TK_LBrace:
-                    const NodeIdx ret_ty_idx = parse_value_ty_node(self);
-                    if (k == TK_LParen) {
+                    if (curr_tkn->kind == TK_LParen) {
                         advance_tkn(self);
                         // 関数のノードを作成
                         assemble_func_node(self, def_name_idx, parse_func_param_syntax(self), ret_ty_idx);

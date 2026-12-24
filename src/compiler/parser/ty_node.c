@@ -62,7 +62,16 @@ NodeIdx parse_ty_node(struct Parser* self) {
 
             if (strcmp(str_table_get(ty_name_idx), "pub") == 0) {
                 is_pub_ty = 1;
-                ty_name_idx = next_tkn(self)->val_idx;
+                const struct Tkn* t = next_tkn(self);
+                switch (t->kind) {
+                    case TK_Ident:
+                        ty_name_idx = t->val_idx;
+                        break;
+                    default:
+                        LOG_ERR("無効なトークン %s", TK_NAME[t->kind]);
+                        break;
+                }
+                // advance_tkn(self);
                 break;
             }
             // `ret`はキーワードではなく型。`*`や`owner`などは付けられない

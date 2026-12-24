@@ -1,6 +1,6 @@
 /target
 .vscode/
-test.hexl
+*.hexl
 .idea
 build
 app
