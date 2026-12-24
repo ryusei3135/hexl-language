@@ -4,8 +4,10 @@
 
 #include "ir.h"
 #include "ssa.h"
+#include "asmgen.h"
 
 #include "def_tables/def_tables.h"
+#include "mem_store/mem_store.h"
 
 
 // `gen_expr`関数の戻り値がエラーならエラーを返す
@@ -116,8 +118,25 @@ static int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const N
 
                     // `ident: ret = value` は value を関数の戻り値の型で返す
                     const int is_ret = nodes->kind[ty_idx] == RetTy;
-                    TRY_GEN_EXPR(gen_expr(
-                        self, is_ret ? ret_ty_idx : ty_idx, nodes->right[stmt_idx], &result));
+                    // `[型]` は式を中の型で計算し、最後の値だけをスタックに置く
+                    NodeIdx value_ty_idx = is_ret ? ret_ty_idx : ty_idx;
+                    const int is_stack = nodes->kind[value_ty_idx] == MemStack;
+                    if (is_stack) {
+                        value_ty_idx = nodes->left[value_ty_idx];
+                    }
+                    TRY_GEN_EXPR(gen_expr(self, value_ty_idx, nodes->right[stmt_idx], &result));
+
+                    if (is_stack && !is_ret) {
+                        enum InstructionType slot_ty;
+                        if (nodes->kind[value_ty_idx] != TyName ||
+                            resolve_ty_name(nodes->left[value_ty_idx], &slot_ty) == -1) {
+                            LOG_ERR("スタックに置けない型です");
+                            return -1;
+                        }
+                        if (inject_stack_alloc(self, result, &result, resolve_ty_opsize(slot_ty)) < 0) {
+                            return -1;
+                        }
+                    }
 
                     // 定義された変数の情報を登録
                     if (push_var_info(self->var_table, nodes->left[def_var_idx], result) == ErrMemAllocFailed) {

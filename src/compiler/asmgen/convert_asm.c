@@ -18,14 +18,10 @@ int convert_ssa_to_asmcode(
     init_reg_allocator(16);
     reserv_reg(4);
     reserv_reg(5);
-    uint32_t stack_count = 0;
-    int func_count = -1;
 
     for (uint32_t i = 0; i < ir->ir_len; i++) {
         switch (ir->kinds[i]) {
             case IRK_Label:
-                func_count++;
-                stack_count = 0;
                 fmt_label_asmcode(ir->left_idx[i]);
                 printf("%d sf\n", ir->right_idx[i]);
                 append_buf_format(stack_frame_start(), ir->right_idx[i]);
@@ -50,7 +46,8 @@ int convert_ssa_to_asmcode(
                 break;
             case IRK_Ret:
                 push_space_for_buf();
-                assemble_one_operand_asmcode(ir, i);
+                if (assemble_one_operand_asmcode(ir, i) == -1)
+                    return -1;
                 push_asmcode_to_stack(self);
                 break;
             case IRK_END_FUNC:
@@ -60,8 +57,7 @@ int convert_ssa_to_asmcode(
             case IRK_Mem:
                 if (ir->types[i] == IRT_STACK) {
                     push_space_for_buf();
-                    stack_count += resolve_ty_byte(ir->stack_frame[func_count][ir->left_idx[i]]);
-                    if (assemble_stack_var_code(ir, i, -(int)stack_count) == -1)
+                    if (assemble_stack_var_code(ir, i) == -1)
                         return -1;
                     push_asmcode_to_stack(self);
                 } else {

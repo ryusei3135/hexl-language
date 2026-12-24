@@ -187,6 +187,15 @@ int get_stack_frame_idx(struct Instructions* self, const enum OpSize new_size) {
     else if (now_frame[self->stack_frame_idx] > new_size) {
         self->alloc_len += resolve_ty_byte(new_size);
         self->stack_frame_idx++;
+        // 1フレームは8要素ずつ確保しているので、足りなくなる前に広げる
+        if (self->stack_frame_idx % 8 == 0) {
+            now_frame = realloc(now_frame, sizeof(enum OpSize) * (size_t)(self->stack_frame_idx + 8));
+            if (now_frame == NULL) {
+                LOG_ERR("メモリの確保失敗");
+                exit(1);
+            }
+            self->stack_frame[self->stack_frame_len] = now_frame;
+        }
         now_frame[self->stack_frame_idx] = new_size;
         return self->stack_frame_idx;
     }

@@ -17,17 +17,18 @@ int inject_stack_alloc(struct IR* self, const NodeIdx base_ty_idx, NodeIdx* out,
         return -1;
     }
 
-    // スタックに置いても値IDは元の値のまま(新しいIDは定義されない)
-    *out = base_ty_idx;
+    // スタック上の変数は、元の値とは別の新しい値IDを持つ
+    *out = self->val_idx_count;
 
     // stackフレームのどこに配置するかのidx
     const NodeIdx stack_frame_info_idx = get_stack_frame_idx(&self->ssa, s);
     
     if (push_ssa_ir(
             &self->ssa, IRK_Mem, IRT_STACK,
-            base_ty_idx, stack_frame_info_idx, 0) == -1) {
+            *out, stack_frame_info_idx, base_ty_idx) == -1) {
         return -1;
     }
+    self->val_idx_count++;
 
     return 0;
 }

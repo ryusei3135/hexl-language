@@ -10,4 +10,4 @@
 void release_dead_reg(const struct Instructions* ir, const NodeIdx val, const NodeIdx idx);
 int assemble_calcul_asmcode(const struct Instructions* ir, const NodeIdx idx);
 int assemble_one_operand_asmcode(const struct Instructions* ir, const NodeIdx idx);
-int assemble_stack_var_code(const struct Instructions* ir, const NodeIdx idx, const int offset);
+int assemble_stack_var_code(const struct Instructions* ir, const NodeIdx idx);

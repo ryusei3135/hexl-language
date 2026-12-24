@@ -1,13 +1,62 @@
 #include "../asmgen_common.h"
+#include "ir.h"
 #include "asmgen.h"
 
 
 static const char* one_operand_fmt = "%s %s\n";
 
-// エラーはNULLを返す
-static char* make_operand(const struct Instructions* ir, const NodeIdx idx) {
+// `mem_idx` の IRK_Mem 命令が確保した場所の、rbpからのオフセット
+static int stack_offset(const struct Instructions* ir, const NodeIdx mem_idx) {
+    int func = -1;
+    int offset = 0;
+    for (NodeIdx i = 0; i <= mem_idx; i++) {
+        if (ir->kinds[i] == IRK_Label) {
+            func++;
+            offset = 0;
+        } else if (ir->kinds[i] == IRK_Mem) {
+            offset -= resolve_ty_byte(ir->stack_frame[func][ir->left_idx[i]]);
+        }
+    }
+    return offset;
+}
+
+// 値 `val` がスタック上の変数なら、その IRK_Mem 命令の位置を返す。違えば -1
+static int find_stack_def(const struct Instructions* ir, const NodeIdx val) {
+    for (NodeIdx i = 0; i < ir->ir_len; i++) {
+        if (ir->kinds[i] == IRK_Mem && ir->val_idx[i] == val) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+// 値の型を、それを定義した命令から取得する。スタック変数は元の値の型
+static enum InstructionType value_type(const struct Instructions* ir, const NodeIdx val) {
+    const int mem = find_stack_def(ir, val);
+    if (mem != -1) {
+        return value_type(ir, ir->right_idx[mem]);
+    }
+    NodeIdx def_idx;
+    search_node_is_val(ir, val, &def_idx);
+    return ir->types[def_idx];
+}
+
+// `use_ty` は値を使う命令の型。エラーはNULLを返す
+static char* make_operand(const struct Instructions* ir, const NodeIdx idx, const enum InstructionType use_ty) {
     NodeIdx instruction_idx;
     save_buf_len();
+
+    const int mem = find_stack_def(ir, idx);
+    if (mem != -1) {
+        // スタックより大きいサイズで読むと隣の変数まで読んでしまう
+        if (resolve_ty_byte(resolve_ty_opsize(use_ty)) >
+            resolve_ty_byte(resolve_ty_opsize(value_type(ir, idx)))) {
+            LOG_ERR("型のサイズが合いません");
+            return NULL;
+        }
+        append_buf_format("%d(%%rbp)", stack_offset(ir, mem));
+        return copy_buf_since_saved_len();
+    }
     
     switch (search_node_is_val(ir, idx, &instruction_idx)) {
         case OK_ConstNum:
@@ -45,7 +94,7 @@ static int is_used_after(const struct Instructions* ir, const NodeIdx val, const
                 if (ir->left_idx[i] == val) return 1;
                 break;
             case IRK_Mem:
-                if (ir->val_idx[i] == val) return 1;
+                if (ir->right_idx[i] == val) return 1;
                 break;
             default:
                 break;
@@ -74,8 +123,8 @@ int assemble_calcul_asmcode(const struct Instructions* ir, const NodeIdx idx) {
         case IRT_I32:
         case IRT_I64:
             char size_suffix = convert_irtype_to_suffix(ir->types[idx]);
-            char* src1 = make_operand(ir, ir->left_idx[idx]);
-            char* src2 = make_operand(ir, ir->right_idx[idx]);
+            char* src1 = make_operand(ir, ir->left_idx[idx], ir->types[idx]);
+            char* src2 = make_operand(ir, ir->right_idx[idx], ir->types[idx]);
             if (src1 == NULL || src2 == NULL) {
                 free(src1);
                 free(src2);
@@ -112,7 +161,10 @@ int assemble_calcul_asmcode(const struct Instructions* ir, const NodeIdx idx) {
 }
 
 int assemble_one_operand_asmcode(const struct Instructions* ir, const NodeIdx idx) {
-    char* dst = make_operand(ir, ir->left_idx[idx]);
+    char* dst = make_operand(ir, ir->left_idx[idx], ir->types[idx]);
+    if (dst == NULL) {
+        return -1;
+    }
 
     int dst_reg = find_reg_idx_by_val_idx(ir->left_idx[idx]);
     enum OpSize size = convert_irtype_to_opsize(ir->types[idx]);
@@ -137,18 +189,35 @@ int assemble_one_operand_asmcode(const struct Instructions* ir, const NodeIdx id
     return 0;
 }
 
-int assemble_stack_var_code(const struct Instructions* ir, const NodeIdx idx, const int offset) {
-    // idx は IRK_Mem 命令の位置。val_idx がスタックに置く値のID
-    NodeIdx def_idx;
-    search_node_is_val(ir, ir->val_idx[idx], &def_idx);
-    char* src = make_operand(ir, ir->val_idx[idx]);
+// IRK_Mem: 元の値(right_idx)をスタックに書き込む
+int assemble_stack_var_code(const struct Instructions* ir, const NodeIdx idx) {
+    const NodeIdx src_val = ir->right_idx[idx];
+    const enum InstructionType ty = value_type(ir, src_val);
+    const char size_suffix = convert_irtype_to_suffix(ty);
+    const int offset = stack_offset(ir, idx);
+
+    char* src = make_operand(ir, src_val, ty);
     if (src == NULL) {
         return -1;
     }
-    const char size_suffix = convert_irtype_to_suffix(ir->types[def_idx]);
 
-    append_buf_format(assign_stack_fmt, size_suffix, src, offset);
+    if (find_stack_def(ir, src_val) != -1) {
+        // メモリ同士の mov はできないので、レジスタを一時的に使う
+        const int tmp = bind_reg_to_val_idx(ir->val_idx[idx]);
+        if (tmp == -1) {
+            LOG_ERR("レジスタが足りません");
+            free(src);
+            return -1;
+        }
+        const char* reg = get_x64_register_txt(tmp, convert_irtype_to_opsize(ty));
+        append_buf_format(get_x64_mov_fmt(), size_suffix, src, reg);
+        push_space_for_buf();
+        append_buf_format(assign_stack_fmt, size_suffix, reg, offset);
+        release_reg_by_val_idx(ir->val_idx[idx]);
+    } else {
+        append_buf_format(assign_stack_fmt, size_suffix, src, offset);
+    }
     free(src);
-    release_dead_reg(ir, ir->val_idx[idx], idx);
+    release_dead_reg(ir, src_val, idx);
     return 0;
 }

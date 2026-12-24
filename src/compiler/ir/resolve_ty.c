@@ -3,7 +3,7 @@
 
 #include "mem_store/mem_store.h"
 
-static int resolve_ty_name(const NodeIdx ty_idx, enum InstructionType* out_ty) {
+int resolve_ty_name(const NodeIdx ty_idx, enum InstructionType* out_ty) {
     const char* ty_name = str_table_get(ty_idx);
 
     if (ty_name == NULL || out_ty == NULL) {
@@ -64,15 +64,6 @@ enum OpSize resolve_ty_opsize(const enum InstructionType ty) {
     }
 }
 
-// 型のidxをopsizeに変換する関数
-static enum OpSize convert_ty_idx_to_opsize(const NodeIdx str_idx) {
-    enum InstructionType t;
-    if (resolve_ty_name(str_idx, &t) == -1) {
-        exit(1);
-    }
-    return resolve_ty_opsize(t);
-}
-
 // 数字や式などのノードにスタックに配置するノードを挟む
 int wrap_with_stack_node(struct IR* self, const NodeIdx target) {
     const NodeIdx val = self->val_idx_count;
@@ -126,18 +117,6 @@ NodeIdx gen_calcul_ir_node(
         }
         case Ptr:
             exit(1);
-        case MemStack:
-            const NodeIdx mem_size_idx = nodes->left[ty_idx];
-            const NodeIdx base = gen_calcul_ir_node(self, k, mem_size_idx, left, right);
-            if (base == UINT32_MAX) {
-                return UINT32_MAX;
-            }
-            NodeIdx out;
-            if (inject_stack_alloc(self, base, &out, convert_ty_idx_to_opsize(nodes->left[mem_size_idx])) < 0) {
-                return UINT32_MAX;
-            }
-
-            return out;
         default:
             LOG_ERR("jjjj %s node=%d", get_node_kind_txt(nodes->kind[ty_idx]), ty_idx);
             exit(1);
