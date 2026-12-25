@@ -100,7 +100,7 @@ static inline void assemble_func_node(
     push_func_nodes(&self->func_nodes, def_name_idx, param_idx, body, ret_ty_idx);
 }
 
-static inline void make_param_node(struct Parser* self, const NodeIdx def_name_idx, const NodeIdx ret_ty_idx) {
+void make_param_node(struct Parser* self, const NodeIdx def_name_idx, const NodeIdx ret_ty_idx) {
     const struct Tkn* curr_tkn = current_tkn(self);
 
     if (curr_tkn->kind == TK_LParen) {
@@ -125,11 +125,9 @@ int parse_def_syntax(struct Parser* self, const int def_name_idx) {
     TryNull(current_tkn(self));
 
     switch (GET_TKN_KIND(self)) {
-        case TK_LBrace: {
-            const NodeIdx ret_ty_idx = (NodeIdx)push_nodes(&self->nodes, NullTy, 0, 0);
-            // 引数なしの関数のノードを作成する
-            assemble_func_node(self, def_name_idx, make_null_param_node(self), ret_ty_idx);
-            }
+        case TK_LBrace:
+            // スコープ型
+            parse_scope_ty(self, def_name_idx, NULL);
             break;
         case TK_LParen: {
             const NodeIdx ret_ty_idx = (NodeIdx)push_nodes(&self->nodes, NullTy, 0, 0);
