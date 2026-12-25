@@ -75,6 +75,55 @@ static int gen_expr(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_id
     return *out_value == UINT32_MAX ? -1 : 0;
 }
 
+static int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const NodeIdx ret_ty_idx);
+
+// 型の呼び出しをinline展開する
+// 引数はblockの中だけで見え、blockで定義した変数は呼び出しの後も見える
+static int gen_call(struct IR* self, const NodeIdx call_idx, const NodeIdx ret_ty_idx) {
+    const struct Nodes* nodes = self->nodes;
+    const NodeIdx args = nodes->left[call_idx];
+    const NodeIdx start = nodes->left[args];
+    const NodeIdx len = nodes->right[args];
+    const uint32_t mark = self->var_table->len;
+
+    // 引数の値は呼び出し元の変数だけを使うので、先にすべて計算する
+    NodeIdx* values = (NodeIdx*)malloc(sizeof(NodeIdx) * (len + 1));
+    if (values == NULL) {
+        return ErrMemAllocFailed;
+    }
+    for (NodeIdx i = 0; i < len; i++) {
+        const NodeIdx arg = self->scopes->idxs[start + i];
+        const NodeIdx ty_idx = nodes->right[nodes->left[arg]];
+        const int r = gen_expr(self, ty_idx, nodes->right[arg], &values[i]);
+        if (r < 0) {
+            free(values);
+            return r;
+        }
+    }
+    for (NodeIdx i = 0; i < len; i++) {
+        const NodeIdx arg = self->scopes->idxs[start + i];
+        if (push_var_info(self->var_table, nodes->left[nodes->left[arg]], values[i]) == ErrMemAllocFailed) {
+            free(values);
+            return ErrMemAllocFailed;
+        }
+    }
+    free(values);
+
+    const int r = gen_scope_expr(self, nodes->right[call_idx], ret_ty_idx);
+    if (r < 0) {
+        return r;
+    }
+
+    // 引数だけを変数の表から取り除く
+    struct VarTable* vars = self->var_table;
+    for (uint32_t i = mark + len; i < vars->len; i++) {
+        vars->var_name_idx[i - len] = vars->var_name_idx[i];
+        vars->var_def_idx[i - len] = vars->var_def_idx[i];
+    }
+    vars->len -= len;
+    return 0;
+}
+
 // `ret_ty_idx`はこのスコープを持つ関数の戻り値の型
 static int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const NodeIdx ret_ty_idx) {
     const struct Nodes* nodes = self->nodes;
@@ -165,6 +214,10 @@ static int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const N
                         }
                     }
                 }
+                break;
+            // 文の位置の ParamBranch は型の呼び出し
+            case ParamBranch:
+                TRY_GEN_EXPR(gen_call(self, stmt_idx, ret_ty_idx));
                 break;
             default:
                 LOG_ERR("IR生成に対応していない文ノードです: %d",

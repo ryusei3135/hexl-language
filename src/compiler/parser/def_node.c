@@ -95,7 +95,21 @@ static inline void assemble_func_node(
     const NodeIdx param_idx,
     const NodeIdx ret_ty_idx
 ) {
-    const NodeIdx body = parse_scope_expr(self);
+    int body;
+    // 戻り値の型がない `name: (params) {}` は、型の定義にもなる
+    if (self->nodes.kind[ret_ty_idx] == NullTy) {
+        // `(params): {}` とも書ける
+        const struct Tkn* t = current_tkn(self);
+        if (t != NULL && t->kind == TK_Colon) {
+            advance_tkn(self);
+        }
+        body = parse_param_body(self, def_name_idx, param_idx);
+        if (body < 0) {
+            return;
+        }
+    } else {
+        body = parse_scope_expr(self);
+    }
     // 関数のノードを作成
     push_func_nodes(&self->func_nodes, def_name_idx, param_idx, body, ret_ty_idx);
 }
@@ -127,7 +141,7 @@ int parse_def_syntax(struct Parser* self, const int def_name_idx) {
     switch (GET_TKN_KIND(self)) {
         case TK_LBrace:
             // スコープ型
-            parse_scope_ty(self, def_name_idx, NULL);
+            parse_scope_ty(self, def_name_idx, NULL, 1);
             break;
         case TK_LParen: {
             const NodeIdx ret_ty_idx = (NodeIdx)push_nodes(&self->nodes, NullTy, 0, 0);

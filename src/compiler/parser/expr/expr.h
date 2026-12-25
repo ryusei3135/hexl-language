@@ -7,7 +7,9 @@ NodeIdx parse_expr_add(struct Parser* self);
 
 // scope.c
 int parse_scope_expr(struct Parser* self);
-int parse_scope_ty(struct Parser* self, const NodeIdx name_idx, struct Scopes* stmts);
+void parse_scope_ty(struct Parser* self, const NodeIdx name_idx, struct Scopes* parent, const int top);
+
+int parse_param_body(struct Parser* self, const NodeIdx name_idx, const NodeIdx param_idx);
 
 // def_node.c
 void make_param_node(struct Parser* self, const NodeIdx def_name_idx, const NodeIdx ret_ty_idx);

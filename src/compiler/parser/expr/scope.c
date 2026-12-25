@@ -2,12 +2,64 @@
 #include "expr.h"
 
 
-// `name:` の後ろを1項目分読む
-// `stmts`   : 展開先の文のリスト。NULLならトップレベル
-// `members` : 型のメンバーの集め先。NULLなら関数本体の直下(メンバーは書けない)
-static void parse_item(struct Parser* self, struct Scopes* stmts, struct Scopes* members) {
+// `(expr:expr)*` の差し込み位置は、文のリストの中の NullParam で表す
+static void parse_call(struct Parser* self, const NodeIdx name_idx, struct Scopes* stmts);
+
+static void expect_tkn(struct Parser* self, const enum TknKind kind) {
     const struct Tkn* token = current_tkn(self);
     TryNullExit(token);
+    if (token->kind != kind) {
+        LOG_ERR("%s がありません -> %s", TK_NAME[kind], TK_NAME[token->kind]);
+        exit(1);
+    }
+    advance_tkn(self);
+}
+
+static void append(struct Scopes* list, const NodeIdx node) {
+    if (push_scopes(list, node) < 0) {
+        exit(1);
+    }
+}
+
+static int has_hole(const struct Parser* self, const struct Scopes* list) {
+    for (int i = 0; i < list->len; i++) {
+        if (self->nodes.kind[list->idxs[i]] == NullParam) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void expect_expr_word(struct Parser* self) {
+    const struct Tkn* token = current_tkn(self);
+    TryNullExit(token);
+    if (token->kind != TK_Ident || strcmp(str_table_get(token->val_idx), "expr") != 0) {
+        LOG_ERR("差し込み位置は `(expr:expr)*` と書きます");
+        exit(1);
+    }
+    advance_tkn(self);
+}
+
+// `(expr:expr)*`
+static void parse_hole(struct Parser* self, struct Scopes* stmts) {
+    expect_tkn(self, TK_LParen);
+    expect_expr_word(self);
+    expect_tkn(self, TK_Colon);
+    expect_expr_word(self);
+    expect_tkn(self, TK_RParen);
+    expect_tkn(self, TK_Asterisk);
+    append(stmts, (NodeIdx)push_nodes(&self->nodes, NullParam, 0, 0));
+}
+
+// `{}`の中の1項目を読んで`stmts`に追加する
+// `top`が真ならトップレベルの`{}`の中で、関数も定義できる
+static void parse_item(struct Parser* self, struct Scopes* stmts, const int top) {
+    const struct Tkn* token = current_tkn(self);
+    TryNullExit(token);
+    if (token->kind == TK_LParen) {
+        parse_hole(self, stmts);
+        return;
+    }
     if (token->kind != TK_Ident) {
         LOG_ERR("対応していないトークン %s", TK_NAME[token->kind]);
         exit(1);
@@ -16,25 +68,23 @@ static void parse_item(struct Parser* self, struct Scopes* stmts, struct Scopes*
 
     token = next_tkn(self);
     TryNullExit(token);
-    if (token->kind != TK_Colon) {
-        LOG_ERR("`:`がありません %s", TK_NAME[token->kind]);
-        exit(1);
+    // `name(...) {...}` は型の呼び出し
+    if (token->kind == TK_LParen) {
+        parse_call(self, name_idx, stmts);
+        return;
     }
-    token = next_tkn(self);
+    expect_tkn(self, TK_Colon);
+    token = current_tkn(self);
     TryNullExit(token);
 
     // `name: {` はスコープ型
     if (token->kind == TK_LBrace) {
-        const int def_idx = parse_scope_ty(self, name_idx, stmts);
-        // メンバーを持つ型は、外側から見ても `name: 型` のメンバー
-        if (def_idx >= 0 && members != NULL) {
-            push_scopes(members, (NodeIdx)def_idx);
-        }
+        parse_scope_ty(self, name_idx, stmts, top);
         return;
     }
 
     // トップレベルの引数だけ書いた関数
-    if (stmts == NULL && token->kind == TK_LParen) {
+    if (top && token->kind == TK_LParen) {
         make_param_node(self, name_idx, (NodeIdx)push_nodes(&self->nodes, NullTy, 0, 0));
         return;
     }
@@ -43,46 +93,37 @@ static void parse_item(struct Parser* self, struct Scopes* stmts, struct Scopes*
     token = current_tkn(self);
     TryNullExit(token);
 
-    if (token->kind == TK_Equal) {
-        if (stmts == NULL) {
-            LOG_ERR("トップレベルのスコープ型には値の定義を書けません: %s", str_table_get(name_idx));
-            exit(1);
-        }
-        advance_tkn(self);
-        const NodeIdx val_idx = parse_expr_add(self);
-        if (val_idx == UINT32_MAX) {
-            exit(1);
-        }
-        const int def_idx = push_nodes(&self->nodes, DefVar, name_idx, ty_idx);
-        // 変数の型と名前のセットと、値のidxがセットになったノード
-        const int result = push_nodes(&self->nodes, DefAllVar, def_idx, val_idx);
-        if (push_scopes(stmts, (NodeIdx)result) < 0) {
-            exit(1);
-        }
-        return;
-    }
-
     // トップレベルの戻り値の型がある関数
-    if (stmts == NULL && (token->kind == TK_LParen || token->kind == TK_LBrace)) {
+    if (top && (token->kind == TK_LParen || token->kind == TK_LBrace)) {
         make_param_node(self, name_idx, ty_idx);
         return;
     }
 
-    if (members == NULL) {
-        LOG_ERR("`=`がありません: %s", str_table_get(name_idx));
+    expect_tkn(self, TK_Equal);
+    const NodeIdx val_idx = parse_expr_add(self);
+    if (val_idx == UINT32_MAX) {
         exit(1);
     }
-    if (self->nodes.kind[ty_idx] == RetTy) {
-        LOG_ERR("`ret`型はメンバーに使えません");
-        exit(1);
-    }
-    const int member_idx = push_nodes(&self->nodes, DefVar, name_idx, ty_idx);
-    if (push_scopes(members, (NodeIdx)member_idx) < 0) {
-        exit(1);
+    const int def_idx = push_nodes(&self->nodes, DefVar, name_idx, ty_idx);
+    // 変数の型と名前のセットと、値のidxがセットになったノード
+    append(stmts, (NodeIdx)push_nodes(&self->nodes, DefAllVar, def_idx, val_idx));
+}
+
+// `{`から`}`までを読んで`stmts`に集める
+static void parse_block(struct Parser* self, struct Scopes* stmts, const int top) {
+    expect_tkn(self, TK_LBrace);
+    for (;;) {
+        const struct Tkn* token = current_tkn(self);
+        TryNullExit(token);
+        if (token->kind == TK_RBrace) {
+            advance_tkn(self);
+            return;
+        }
+        parse_item(self, stmts, top);
     }
 }
 
-// `members`の中身を`self->scopes`に連続して置き、その範囲のScopeNodeを作る
+// `list`の中身を`self->scopes`に連続して置き、その範囲のScopeNodeを作る
 static int push_scope_node(struct Parser* self, const struct Scopes* list) {
     const int start = self->scopes.len;
     for (int i = 0; i < list->len; i++) {
@@ -93,66 +134,181 @@ static int push_scope_node(struct Parser* self, const struct Scopes* list) {
     return push_nodes(&self->nodes, ScopeNode, (NodeIdx)start, (NodeIdx)list->len);
 }
 
-// `{`から`}`までのスコープ型を読む
-// メンバー(`name: 型`)があれば`name`を型として定義し、DefVar(name, ScopeNode)のidxを返す
-// なければ中身はその場(`stmts`、NULLならトップレベル)にinline展開して -1 を返す
-int parse_scope_ty(struct Parser* self, const NodeIdx name_idx, struct Scopes* stmts) {
-    advance_tkn(self);
-
-    struct Scopes members;
-    if (init_scopes(&members) == -1) {
-        exit(1);
-    }
-    const int stmts_len = stmts != NULL ? stmts->len : 0;
-    const uint32_t funcs_len = self->func_nodes.node_len;
-
-    for (;;) {
-        const struct Tkn* token = current_tkn(self);
-        TryNullExit(token);
-        if (token->kind == TK_RBrace) {
-            advance_tkn(self);
-            break;
+// 引数を持つ型は DefAllVar(DefVar(name, ScopeNode), 引数) として記録されている
+// 後から定義したものを優先し、なければ -1
+static int find_param_ty(const struct Parser* self, const char* name) {
+    const struct Nodes* n = &self->nodes;
+    for (int i = n->node_len - 1; i >= 0; i--) {
+        if (n->kind[i] != DefAllVar) {
+            continue;
         }
-        parse_item(self, stmts, &members);
-    }
-
-    int def_idx = -1;
-    if (members.len > 0) {
-        if ((stmts != NULL && stmts->len != stmts_len) ||
-            self->func_nodes.node_len != funcs_len) {
-            LOG_ERR("型のメンバーと、展開する定義は混在できません: %s", str_table_get(name_idx));
-            exit(1);
+        const NodeIdx def = n->left[i];
+        if (n->kind[n->right[def]] == ScopeNode &&
+            strcmp(str_table_get(n->left[def]), name) == 0) {
+            return i;
         }
-        const int scope_node = push_scope_node(self, &members);
-        def_idx = push_nodes(&self->nodes, DefVar, name_idx, (NodeIdx)scope_node);
     }
-    del_scopes(&members);
-    return def_idx;
+    return -1;
 }
 
-// 関数の本体
+// 引数の木を左から順に`out`へ並べる
+static void collect_params(const struct Nodes* n, const NodeIdx idx, struct Scopes* out) {
+    if (n->kind[idx] == ParamBranch) {
+        collect_params(n, n->left[idx], out);
+        collect_params(n, n->right[idx], out);
+    } else if (n->kind[idx] == Param) {
+        if (push_scopes(out, idx) < 0) {
+            exit(1);
+        }
+    }
+}
+
+// `(expr:expr)*`を持つ本体を型として記録する
+static void define_ty(struct Parser* self, const NodeIdx name_idx, const struct Scopes* body, const NodeIdx param_idx) {
+    const int scope_node = push_scope_node(self, body);
+    const int def_idx = push_nodes(&self->nodes, DefVar, name_idx, (NodeIdx)scope_node);
+    push_nodes(&self->nodes, DefAllVar, def_idx, param_idx);
+}
+
+// `name: {...}`
+// `(expr:expr)*`があれば`name`を型として定義する
+// なければ中身はその場にinline展開する。`parent`がNULLならトップレベルの直下
+void parse_scope_ty(struct Parser* self, const NodeIdx name_idx, struct Scopes* parent, const int top) {
+    struct Scopes body;
+    if (init_scopes(&body) == -1) {
+        exit(1);
+    }
+    const uint32_t funcs_len = self->func_nodes.node_len;
+    parse_block(self, &body, top);
+
+    if (has_hole(self, &body)) {
+        if (self->func_nodes.node_len != funcs_len) {
+            LOG_ERR("`(expr:expr)*`を持つ型の中には関数を書けません: %s", str_table_get(name_idx));
+            exit(1);
+        }
+        define_ty(self, name_idx, &body, (NodeIdx)push_nodes(&self->nodes, NullParam, 0, 0));
+    } else if (parent != NULL) {
+        for (int i = 0; i < body.len; i++) {
+            append(parent, body.idxs[i]);
+        }
+    } else if (body.len > 0) {
+        LOG_ERR("トップレベルには値の定義を展開できません: %s", str_table_get(name_idx));
+        exit(1);
+    }
+    del_scopes(&body);
+}
+
+// `name(args) {block}` (current_tknは`(`)
+// 型の本体の`(expr:expr)*`をblockに置き換えて、
+// 文として ParamBranch(引数の定義のScopeNode, 展開後のScopeNode) を追加する
+static void parse_call(struct Parser* self, const NodeIdx name_idx, struct Scopes* stmts) {
+    const char* name = str_table_get(name_idx);
+    const int ty = find_param_ty(self, name);
+    if (ty < 0) {
+        LOG_ERR("呼び出せる型がありません(呼び出しより前に定義してください): %s", name);
+        exit(1);
+    }
+    const NodeIdx body = self->nodes.right[self->nodes.left[ty]];
+
+    struct Scopes params, args, block, expanded;
+    if (init_scopes(&params) == -1 || init_scopes(&args) == -1 ||
+        init_scopes(&block) == -1 || init_scopes(&expanded) == -1) {
+        exit(1);
+    }
+    collect_params(&self->nodes, self->nodes.right[ty], &params);
+
+    expect_tkn(self, TK_LParen);
+    for (int i = 0; i < params.len; i++) {
+        if (i > 0) {
+            expect_tkn(self, TK_Comma);
+        }
+        const NodeIdx val_idx = parse_expr_add(self);
+        if (val_idx == UINT32_MAX) {
+            exit(1);
+        }
+        const NodeIdx param = params.idxs[i];
+        const int def_idx = push_nodes(
+            &self->nodes, DefVar, self->nodes.left[param], self->nodes.right[param]);
+        append(&args, (NodeIdx)push_nodes(&self->nodes, DefAllVar, def_idx, val_idx));
+    }
+    // 引数が多い場合はここでエラーになる
+    expect_tkn(self, TK_RParen);
+
+    parse_block(self, &block, 0);
+    if (has_hole(self, &block)) {
+        LOG_ERR("呼び出しの`{}`には`(expr:expr)*`を書けません: %s", name);
+        exit(1);
+    }
+
+    for (NodeIdx i = 0; i < self->nodes.right[body]; i++) {
+        const NodeIdx stmt = self->scopes.idxs[self->nodes.left[body] + i];
+        if (self->nodes.kind[stmt] != NullParam) {
+            append(&expanded, stmt);
+            continue;
+        }
+        for (int j = 0; j < block.len; j++) {
+            append(&expanded, block.idxs[j]);
+        }
+    }
+
+    const int args_node = push_scope_node(self, &args);
+    const int expanded_node = push_scope_node(self, &expanded);
+    append(stmts, (NodeIdx)push_nodes(&self->nodes, ParamBranch, args_node, expanded_node));
+    del_scopes(&params);
+    del_scopes(&args);
+    del_scopes(&block);
+    del_scopes(&expanded);
+}
+
+// `name: (params) {...}` の本体
+// `(expr:expr)*`があれば`name`を引数を持つ型として定義して -1、なければ関数本体のScopeNodeを返す
+int parse_param_body(struct Parser* self, const NodeIdx name_idx, const NodeIdx param_idx) {
+    struct Scopes stmts;
+    if (init_scopes(&stmts) == -1) {
+        exit(1);
+    }
+    parse_block(self, &stmts, 0);
+
+    int body = -1;
+    if (has_hole(self, &stmts)) {
+        // 引数の型は型名だけ
+        struct Scopes params;
+        if (init_scopes(&params) == -1) {
+            exit(1);
+        }
+        collect_params(&self->nodes, param_idx, &params);
+        for (int i = 0; i < params.len; i++) {
+            if (self->nodes.kind[self->nodes.right[params.idxs[i]]] != TyName) {
+                LOG_ERR("型の引数には型名だけが使えます: %s", str_table_get(name_idx));
+                exit(1);
+            }
+        }
+        del_scopes(&params);
+        define_ty(self, name_idx, &stmts, param_idx);
+    } else {
+        body = push_scope_node(self, &stmts);
+    }
+    del_scopes(&stmts);
+    return body;
+}
+
+// 戻り値の型がある関数の本体
 int parse_scope_expr(struct Parser* self) {
     const struct Tkn* token = current_tkn(self);
     if (token == NULL || token->kind != TK_LBrace) {
         LOG_ERR("{がない");
         return PE_NotFoundLBraceScopeStart;
     }
-    advance_tkn(self);
 
     // 中で型を定義しても文の範囲が連続するように、一旦ここに集める
     struct Scopes stmts;
     if (init_scopes(&stmts) == -1) {
         exit(1);
     }
-
-    for (;;) {
-        token = current_tkn(self);
-        TryNullExit(token);
-        if (token->kind == TK_RBrace) {
-            advance_tkn(self);
-            break;
-        }
-        parse_item(self, &stmts, NULL);
+    parse_block(self, &stmts, 0);
+    if (has_hole(self, &stmts)) {
+        LOG_ERR("戻り値の型がある関数には`(expr:expr)*`を書けません");
+        exit(1);
     }
 
     const int scope_node = push_scope_node(self, &stmts);
