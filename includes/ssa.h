@@ -16,6 +16,19 @@ enum InstructionKind {
     // valにidx
     IRK_ConstNum,
     IRK_END_FUNC,
+    // 以下のbaseはスタック上のオブジェクトの位置(IR_INDIRECTならそこに置いたポインタの先)
+    // val=読んだ値, left=base, right=オフセット
+    IRK_Load,
+    // val=base, left=オフセット, right=書く値
+    IRK_Store,
+    // left=引数を保存する場所, right=何番目の引数か
+    IRK_Param,
+    // left=渡す値
+    IRK_Arg,
+    // left=アドレスを渡すオブジェクトのbase
+    IRK_ArgAddr,
+    // val=戻り値(なければUINT32_MAX), left=関数名, right=直前に並ぶ引数の数
+    IRK_Call,
 };
 
 enum InstructionType {
@@ -28,6 +41,8 @@ enum InstructionType {
     IRT_FUNC,
 };
 
+
+#define IR_INDIRECT 0x80000000u
 
 struct Instructions {
     enum InstructionKind* kinds;

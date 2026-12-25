@@ -4,7 +4,9 @@
 int init_var_table(struct VarTable* self) {
     self->var_def_idx = MALLOC_NODE_IDX;
     self->var_name_idx = MALLOC_NODE_IDX;
-    if (self->var_def_idx == NULL || self->var_name_idx == NULL) {
+    self->var_struct = malloc(sizeof(*self->var_struct) * INIT_MALLOC_MEM_LEN);
+    if (self->var_def_idx == NULL || self->var_name_idx == NULL || self->var_struct == NULL) {
+        free(self->var_struct);
         free(self->var_def_idx);
         free(self->var_name_idx);
         return ErrMemAllocFailed;
@@ -17,6 +19,7 @@ int init_var_table(struct VarTable* self) {
 void del_var_table(struct VarTable* self) {
     free(self->var_def_idx);
     free(self->var_name_idx);
+    free(self->var_struct);
     self->cap = 0;
     self->len = 0;
 }
@@ -36,6 +39,13 @@ int push_var_info(struct VarTable* self, const NodeIdx name_idx, const NodeIdx d
             return ErrMemAllocFailed;
         }
 
+        const struct StructDef** tmp_struct =
+            realloc(self->var_struct, sizeof(*tmp_struct) * (size_t)new_cap);
+        if (tmp_struct == NULL) {
+            return ErrMemAllocFailed;
+        }
+
+        self->var_struct = tmp_struct;
         self->var_def_idx = tmp_var_def;
         self->var_name_idx = tmp_var_idx;
         self->cap = new_cap;
@@ -43,6 +53,16 @@ int push_var_info(struct VarTable* self, const NodeIdx name_idx, const NodeIdx d
 
     self->var_def_idx[self->len] = def_idx;
     self->var_name_idx[self->len] = name_idx;
+    self->var_struct[self->len] = NULL;
     self->len++;
     return 0;
+}
+
+int push_struct_var(struct VarTable* self, const NodeIdx name_idx,
+    const struct StructDef* def, const uint32_t base) {
+    const int r = push_var_info(self, name_idx, base);
+    if (r == 0) {
+        self->var_struct[self->len - 1] = def;
+    }
+    return r;
 }

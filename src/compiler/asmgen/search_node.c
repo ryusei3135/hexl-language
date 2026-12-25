@@ -35,6 +35,8 @@ enum OperandKind search_node_is_val(
             case IRK_Sub:
             case IRK_Mul:
             case IRK_Div:
+            case IRK_Load:
+            case IRK_Call:
                 *instruction_idx = i;
                 return OK_Idx;
             default:

@@ -1,3 +1,5 @@
+#include <stdarg.h>
+
 #include "../asmgen_common.h"
 #include "ir.h"
 #include "asmgen.h"
@@ -12,7 +14,8 @@ static int stack_offset(const struct Instructions* ir, const NodeIdx mem_idx) {
     for (NodeIdx i = 0; i <= mem_idx; i++) {
         if (ir->kinds[i] == IRK_Label) {
             func++;
-            offset = 0;
+            // 構造体などの領域の下にスカラー変数を置く
+            offset = -(int)ir->val_idx[i];
         } else if (ir->kinds[i] == IRK_Mem) {
             offset -= resolve_ty_byte(ir->stack_frame[func][ir->left_idx[i]]);
         }
@@ -94,7 +97,11 @@ static int is_used_after(const struct Instructions* ir, const NodeIdx val, const
                 if (ir->left_idx[i] == val) return 1;
                 break;
             case IRK_Mem:
+            case IRK_Store:
                 if (ir->right_idx[i] == val) return 1;
+                break;
+            case IRK_Arg:
+                if (ir->left_idx[i] == val) return 1;
                 break;
             default:
                 break;
@@ -237,4 +244,175 @@ int assemble_stack_var_code(const struct Instructions* ir, const NodeIdx idx) {
     free(src);
     release_dead_reg(ir, src_val, idx);
     return 0;
+}
+
+
+// 1行出力する
+static int emit_line(struct AsmGen* self, const char* format, ...) {
+    char line[BUF_SIZE];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(line, sizeof(line), format, args);
+    va_end(args);
+    if (append_buf_format("    %s\n", line) == -1 || push_asmcode_to_stack(self) == -1) {
+        return -1;
+    }
+    return 0;
+}
+
+#define EMIT(...) do { if (emit_line(self, __VA_ARGS__) == -1) return -1; } while (0)
+
+static const char* reg64(const int reg) {
+    return x64_register_map[DQ][reg];
+}
+
+static int assemble_load(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
+    const int reg = bind_reg_to_val_idx(ir->val_idx[idx]);
+    if (reg == -1) {
+        LOG_ERR("レジスタが足りません");
+        return -1;
+    }
+    const enum InstructionType ty = ir->types[idx];
+    const char* dst = x64_register_map[convert_irtype_to_opsize(ty)][reg];
+    const char suffix = convert_irtype_to_suffix(ty);
+    const uint32_t base = ir->left_idx[idx];
+    const int offset = (int)ir->right_idx[idx];
+
+    if (base & IR_INDIRECT) {
+        EMIT("movq %d(%%rbp), %%%s", -(int)(base & ~IR_INDIRECT), reg64(reg));
+        EMIT("mov%c %d(%%%s), %%%s", suffix, offset, reg64(reg), dst);
+    } else {
+        EMIT("mov%c %d(%%rbp), %%%s", suffix, offset - (int)base, dst);
+    }
+    release_dead_reg(ir, ir->val_idx[idx], idx);
+    return 0;
+}
+
+static int assemble_store(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
+    const NodeIdx val = ir->right_idx[idx];
+    const enum InstructionType val_ty = value_type(ir, val);
+    char* src = make_operand(ir, val, val_ty);
+    if (src == NULL) {
+        return -1;
+    }
+    // rax, rcxは退避して作業に使う。値はraxを壊す前にrcxへ符号拡張で移す
+    EMIT("pushq %%rax");
+    EMIT("pushq %%rcx");
+    const char* extend = src[0] == '$' || val_ty == IRT_I64 ? "movq"
+        : val_ty == IRT_I8 ? "movsbq" : "movslq";
+    EMIT("%s %s, %%rcx", extend, src);
+    free(src);
+
+    const enum InstructionType ty = ir->types[idx];
+    const char* reg = x64_register_map[convert_irtype_to_opsize(ty)][1];
+    const char suffix = convert_irtype_to_suffix(ty);
+    const uint32_t base = ir->val_idx[idx];
+    const int offset = (int)ir->left_idx[idx];
+    if (base & IR_INDIRECT) {
+        EMIT("movq %d(%%rbp), %%rax", -(int)(base & ~IR_INDIRECT));
+        EMIT("mov%c %%%s, %d(%%rax)", suffix, reg, offset);
+    } else {
+        EMIT("mov%c %%%s, %d(%%rbp)", suffix, reg, offset - (int)base);
+    }
+    EMIT("popq %%rcx");
+    EMIT("popq %%rax");
+    release_dead_reg(ir, val, idx);
+    return 0;
+}
+
+static const char* const arg_regs[] = {"rdi", "rsi", "rdx", "rcx", "r8", "r9"};
+
+static int assemble_call(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
+    // 呼び出し先で壊れるので、使用中のレジスタをすべて退避する
+    int saved[64];
+    int saved_len = 0;
+    for (int r = 0; r < reg_alloc.reg_room_len; r++) {
+        if (reg_alloc.reg_room[r] == RS_InUsed && reg_alloc.reg_idx_bind[r] != -1) {
+            saved[saved_len++] = r;
+            EMIT("pushq %%%s", reg64(r));
+        }
+    }
+    // callの時点でrspを16バイト境界にする
+    const int pad = saved_len % 2;
+    if (pad) {
+        EMIT("subq $8, %%rsp");
+    }
+
+    // 引数を一旦積んでから引数のレジスタに降ろすので、レジスタ同士が上書きし合わない
+    const NodeIdx argc = ir->right_idx[idx];
+    const NodeIdx first = idx - argc;
+    for (NodeIdx i = first; i < idx; i++) {
+        const uint32_t v = ir->left_idx[i];
+        if (ir->kinds[i] == IRK_ArgAddr) {
+            if (v & IR_INDIRECT) {
+                EMIT("pushq %d(%%rbp)", -(int)(v & ~IR_INDIRECT));
+            } else {
+                EMIT("pushq %%rbp");
+                EMIT("subq $%u, (%%rsp)", v);
+            }
+            continue;
+        }
+        const int reg = find_reg_idx_by_val_idx(v);
+        if (find_stack_def(ir, v) == -1 && reg != -1) {
+            EMIT("pushq %%%s", reg64(reg));
+        } else {
+            char* src = make_operand(ir, v, value_type(ir, v));
+            if (src == NULL) {
+                return -1;
+            }
+            EMIT("pushq %s", src);
+            free(src);
+        }
+    }
+    for (NodeIdx i = argc; i-- > 0;) {
+        EMIT("popq %%%s", arg_regs[i]);
+    }
+    EMIT("call %s", str_table_get(ir->left_idx[idx]));
+
+    // 退避したレジスタと重ならないように、引数を解放する前に確保する
+    const NodeIdx val = ir->val_idx[idx];
+    if (val != UINT32_MAX) {
+        const int dst = bind_reg_to_val_idx(val);
+        if (dst == -1) {
+            LOG_ERR("レジスタが足りません");
+            return -1;
+        }
+        EMIT("movq %%rax, %%%s", reg64(dst));
+    }
+    if (pad) {
+        EMIT("addq $8, %%rsp");
+    }
+    for (int i = saved_len; i-- > 0;) {
+        EMIT("popq %%%s", reg64(saved[i]));
+    }
+    for (NodeIdx i = first; i < idx; i++) {
+        if (ir->kinds[i] == IRK_Arg) {
+            release_dead_reg(ir, ir->left_idx[i], idx);
+        }
+    }
+    if (val != UINT32_MAX) {
+        release_dead_reg(ir, val, idx);
+    }
+    return 0;
+}
+
+int assemble_struct_code(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
+    switch (ir->kinds[idx]) {
+        case IRK_Load:
+            return assemble_load(self, ir, idx);
+        case IRK_Store:
+            return assemble_store(self, ir, idx);
+        case IRK_Param:
+            EMIT("movq %%%s, %d(%%rbp)", arg_regs[ir->right_idx[idx]], -(int)ir->left_idx[idx]);
+            return 0;
+        case IRK_Call:
+            return assemble_call(self, ir, idx);
+        case IRK_END_FUNC:
+            EMIT("leave");
+            EMIT("ret");
+            return 0;
+        default:
+            // IRK_Arg, IRK_ArgAddr は IRK_Call でまとめて出力する
+            return 0;
+    }
 }

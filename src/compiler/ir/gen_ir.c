@@ -8,6 +8,7 @@
 
 #include "def_tables/def_tables.h"
 #include "mem_store/mem_store.h"
+#include "struct_ir.h"
 
 
 // `gen_expr`関数の戻り値がエラーならエラーを返す
@@ -21,7 +22,7 @@
     } while (0)
 
 
-static int gen_expr(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx* out_value) {
+int gen_expr(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx* out_value) {
     const struct Nodes* nodes = self->nodes;
     if (node_idx >= (NodeIdx)nodes->node_len) {
         LOG_ERR("ir生成中に無効なノードidxを参照しました: %u", node_idx);
@@ -37,7 +38,16 @@ static int gen_expr(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_id
 
             *out_value = gen_calcul_ir_node(self, IRK_Mov, ty_idx, nodes->left[node_idx], UINT32_MAX);
             return *out_value == UINT32_MAX ? -1 : 0;
+        case FieldGet:
+            return gen_field_get(self, ty_idx, node_idx, out_value);
+        case CallExpr:
+            return gen_value_call(self, ty_idx, node_idx, out_value);
         case Var:
+            const int var_slot = find_var(self->var_table, nodes->left[node_idx]);
+            if (var_slot >= 0 && self->var_table->var_struct[var_slot] != NULL) {
+                LOG_ERR("構造体はここでは値として使えません: %s", str_table_get(nodes->left[node_idx]));
+                return -1;
+            }
             const NodeIdx var_def_idx = get_var_def_idx(self->var_table, nodes->left[node_idx]);
             if (var_def_idx == UINT32_MAX) {
                 LOG_ERR("未定義の変数です: %s", str_table_get(nodes->left[node_idx]));
@@ -119,6 +129,7 @@ static int gen_call(struct IR* self, const NodeIdx call_idx, const NodeIdx ret_t
     for (uint32_t i = mark + len; i < vars->len; i++) {
         vars->var_name_idx[i - len] = vars->var_name_idx[i];
         vars->var_def_idx[i - len] = vars->var_def_idx[i];
+        vars->var_struct[i - len] = vars->var_struct[i];
     }
     vars->len -= len;
     return 0;
@@ -170,6 +181,15 @@ static int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const N
                         return -1;
                     }
 
+                    // 構造体の変数の定義と、構造体を返すとき
+                    const int handled = gen_struct_def(self, def_var_idx, nodes->right[stmt_idx]);
+                    if (handled < 0) {
+                        return handled;
+                    }
+                    if (handled == 1) {
+                        break;
+                    }
+
                     // `ident: ret = value` は value を関数の戻り値の型で返す
                     const int is_ret = nodes->kind[ty_idx] == RetTy;
                     // `[型]` は式を中の型で計算し、最後の値だけをスタックに置く
@@ -215,6 +235,10 @@ static int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const N
                     }
                 }
                 break;
+            // 戻り値を使わないメソッドの呼び出し
+            case CallExpr:
+                TRY_GEN_EXPR(gen_stmt_call(self, stmt_idx));
+                break;
             // 文の位置の ParamBranch は型の呼び出し
             case ParamBranch:
                 TRY_GEN_EXPR(gen_call(self, stmt_idx, ret_ty_idx));
@@ -242,6 +266,8 @@ int gen_ssa_ir(struct IR* self) {
         }
         // 変数は関数ごとに独立
         self->var_table->len = 0;
+        self->count_stack_size = 0;
+        self->ret_struct = NULL;
         // ラベルを生成
         const uint32_t label_idx = self->ssa.ir_len;
         if (push_ssa_ir(&self->ssa, IRK_Label, IRT_FUNC, 0, self->func_nodes->func_name_idx[i], 0) == -1) {
@@ -253,12 +279,24 @@ int gen_ssa_ir(struct IR* self) {
             return (int)result;
         }
 
+        if (gen_params(self, i, result) < 0) {
+            return -1;
+        }
+
         if (gen_scope_expr(self, self->func_nodes->body_start[i], result) < 0) {
             return -1;
         }
         
         // この関数のスタックサイズをラベルに記録する(x86-64 ABIに合わせて16バイト境界)
-        self->ssa.right_idx[label_idx] = (self->ssa.alloc_len + 15u) & ~15u;
+        const uint32_t objects = (self->count_stack_size + 7u) & ~7u;
+        self->ssa.val_idx[label_idx] = objects;
+        self->ssa.right_idx[label_idx] = (self->ssa.alloc_len + objects + 15u) & ~15u;
+        // `ret`がない関数も呼び出し元に戻る
+        if (self->ssa.kinds[self->ssa.ir_len - 1] != IRK_Ret &&
+            self->ssa.kinds[self->ssa.ir_len - 1] != IRK_END_FUNC &&
+            push_ssa_ir(&self->ssa, IRK_END_FUNC, IRT_FUNC, UINT32_MAX, 0, 0) < 0) {
+            return -1;
+        }
     }
     return 0;
 }

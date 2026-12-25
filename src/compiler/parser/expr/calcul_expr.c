@@ -78,6 +78,15 @@ static NodeIdx parse_expr_val(struct Parser* self) {
                 LOG_ERR("識別子の値がありません");
                 return UINT32_MAX;
             }
+            // `obj:field` `obj:method()` `Struct::func()`
+            if (self->idx < self->tkns_len && GET_TKN_KIND(self) == TK_Colon) {
+                next_tkn(self);
+                return parse_member(self, (NodeIdx)val_idx, FieldGet);
+            }
+            if (self->idx < self->tkns_len && GET_TKN_KIND(self) == TK_ColonColon) {
+                next_tkn(self);
+                return parse_member(self, (NodeIdx)val_idx, PathGet);
+            }
             NodeIdx node = (NodeIdx)push_nodes(&self->nodes, Var, (NodeIdx)val_idx, UINT32_MAX);
             return node == (NodeIdx)UINT32_MAX ? UINT32_MAX : node;
         }
@@ -109,4 +118,53 @@ static NodeIdx parse_expr_val(struct Parser* self) {
             LOG_ERR("式として使えないトークンです %s", TK_NAME[token->kind]);
             return UINT32_MAX;
     }
+}
+
+// `obj:` か `Struct::` の後ろを読む。`(`が続けば呼び出し
+NodeIdx parse_member(struct Parser* self, const NodeIdx obj_idx, const enum NodeKind kind) {
+    const struct Tkn* token = current_tkn(self);
+    TryNull(token);
+    if (token->kind != TK_Ident) {
+        LOG_ERR("`:`や`::`の後には名前が必要です %s", TK_NAME[token->kind]);
+        exit(1);
+    }
+    const NodeIdx member =
+        (NodeIdx)push_nodes(&self->nodes, kind, obj_idx, (NodeIdx)token->val_idx);
+    advance_tkn(self);
+    if (self->idx >= self->tkns_len || GET_TKN_KIND(self) != TK_LParen) {
+        if (kind == PathGet) {
+            LOG_ERR("`::`は関数の呼び出しにだけ使えます");
+            exit(1);
+        }
+        return member;
+    }
+    advance_tkn(self);
+
+    // 入れ子の呼び出しがあっても範囲が連続するように、一旦ここに集める
+    struct Scopes args;
+    if (init_scopes(&args) == -1) {
+        exit(1);
+    }
+    for (;;) {
+        token = current_tkn(self);
+        TryNull(token);
+        if (token->kind == TK_RParen) {
+            advance_tkn(self);
+            break;
+        }
+        if (args.len > 0) {
+            if (token->kind != TK_Comma) {
+                LOG_ERR("`,`がありません %s", TK_NAME[token->kind]);
+                exit(1);
+            }
+            advance_tkn(self);
+        }
+        const NodeIdx arg = parse_expr_add(self);
+        if (arg == UINT32_MAX || push_scopes(&args, arg) < 0) {
+            exit(1);
+        }
+    }
+    const int args_node = push_scope_node(self, &args);
+    del_scopes(&args);
+    return (NodeIdx)push_nodes(&self->nodes, CallExpr, member, (NodeIdx)args_node);
 }

@@ -9,6 +9,9 @@
 #include "x64/x64.h"
 
 
+// assemble/emit_asmcode.c
+int assemble_struct_code(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx);
+
 // fmt.c
 enum OpSize convert_irtype_to_opsize(const enum InstructionType s);
 char convert_irtype_to_suffix(const enum InstructionType s);

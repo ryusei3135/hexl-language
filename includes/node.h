@@ -33,6 +33,16 @@ enum NodeKind: char {
     // right= name idx
     ContrTy,
     OwnerTy,
+    // `obj:name` left=objの名前, right=nameの名前 (str_table)
+    FieldGet,
+    // `Struct::name` left=structの名前, right=nameの名前
+    PathGet,
+    // `obj:method(args)` left=FieldGet, right=引数のScopeNode
+    CallExpr,
+    // `ret { field: value }` left=FieldInitのScopeNode
+    StructLit,
+    // left=フィールド名, right=値の式
+    FieldInit,
 };
 
 struct Nodes {
@@ -93,3 +103,27 @@ int push_func_nodes(
     const NodeIdx s,
     const NodeIdx ret_ty
 );
+
+
+// struct の定義
+#define MAX_STRUCTS 32
+#define MAX_FIELDS 32
+
+struct StructField {
+    NodeIdx name_idx;
+    NodeIdx ty_idx;
+    uint32_t offset;
+    uint32_t size;
+};
+
+struct StructDef {
+    NodeIdx name_idx;
+    struct StructField fields[MAX_FIELDS];
+    int field_len;
+    // アライメント込みのバイトサイズ
+    uint32_t size;
+};
+
+struct StructDef* add_struct(const NodeIdx name_idx);
+// なければ NULL
+struct StructDef* find_struct(const char* name);

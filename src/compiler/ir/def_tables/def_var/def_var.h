@@ -2,6 +2,7 @@
 
 
 #include "common.h"
+#include "node.h"
 
 
 struct VarTable {
@@ -9,6 +10,8 @@ struct VarTable {
     uint32_t* var_name_idx;
     // 変数を定義するノードのidx
     uint32_t* var_def_idx;
+    // 構造体の変数なら定義。このとき var_def_idx はbase
+    const struct StructDef** var_struct;
     uint32_t cap;
     uint32_t len;
 };
@@ -20,5 +23,10 @@ void del_var_table(struct VarTable* self);
 
 int push_var_info(struct VarTable* self, const NodeIdx name_idx, const NodeIdx def_idx);
 
+int push_struct_var(struct VarTable* self, const NodeIdx name_idx,
+    const struct StructDef* def, const uint32_t base);
+
 // var_access.c
+// 変数の表の中の位置。なければ -1
+int find_var(const struct VarTable* self, const NodeIdx name_idx);
 int get_var_def_idx(const struct VarTable* self, const NodeIdx name_idx);

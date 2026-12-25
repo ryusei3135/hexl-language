@@ -14,7 +14,11 @@ struct IR {
     struct VarTable* var_table;
 
     uint32_t val_idx_count;
+    // 関数内の構造体などに使うバイト数
     uint32_t count_stack_size;
+    // 構造体を返す関数の、戻り値の書き込み先
+    const struct StructDef* ret_struct;
+    uint32_t sret_slot;
 };
 
 

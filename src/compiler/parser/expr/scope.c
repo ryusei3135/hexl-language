@@ -51,6 +51,38 @@ static void parse_hole(struct Parser* self, struct Scopes* stmts) {
     append(stmts, (NodeIdx)push_nodes(&self->nodes, NullParam, 0, 0));
 }
 
+// `ret { field: value ... }` 型は関数の戻り値の型から決まる
+static NodeIdx parse_struct_lit(struct Parser* self) {
+    expect_tkn(self, TK_LBrace);
+    struct Scopes fields;
+    if (init_scopes(&fields) == -1) {
+        exit(1);
+    }
+    for (;;) {
+        const struct Tkn* token = current_tkn(self);
+        TryNull(token);
+        if (token->kind == TK_RBrace) {
+            advance_tkn(self);
+            break;
+        }
+        if (token->kind != TK_Ident) {
+            LOG_ERR("フィールド名が必要です %s", TK_NAME[token->kind]);
+            exit(1);
+        }
+        const NodeIdx field = token->val_idx;
+        advance_tkn(self);
+        expect_tkn(self, TK_Colon);
+        const NodeIdx value = parse_expr_add(self);
+        if (value == UINT32_MAX) {
+            exit(1);
+        }
+        append(&fields, (NodeIdx)push_nodes(&self->nodes, FieldInit, field, value));
+    }
+    const int list = push_scope_node(self, &fields);
+    del_scopes(&fields);
+    return (NodeIdx)push_nodes(&self->nodes, StructLit, (NodeIdx)list, 0);
+}
+
 // `{}`の中の1項目を読んで`stmts`に追加する
 // `top`が真ならトップレベルの`{}`の中で、関数も定義できる
 static void parse_item(struct Parser* self, struct Scopes* stmts, const int top) {
@@ -73,6 +105,12 @@ static void parse_item(struct Parser* self, struct Scopes* stmts, const int top)
         parse_call(self, name_idx, stmts);
         return;
     }
+    // `Struct::func()` 戻り値を使わない呼び出し
+    if (!top && token->kind == TK_ColonColon) {
+        advance_tkn(self);
+        append(stmts, parse_member(self, name_idx, PathGet));
+        return;
+    }
     expect_tkn(self, TK_Colon);
     token = current_tkn(self);
     TryNullExit(token);
@@ -80,6 +118,13 @@ static void parse_item(struct Parser* self, struct Scopes* stmts, const int top)
     // `name: {` はスコープ型
     if (token->kind == TK_LBrace) {
         parse_scope_ty(self, name_idx, stmts, top);
+        return;
+    }
+
+    // `obj:method()` 戻り値を使わない呼び出し
+    const struct Tkn* after = peek_tkn(self);
+    if (!top && token->kind == TK_Ident && after != NULL && after->kind == TK_LParen) {
+        append(stmts, parse_member(self, name_idx, FieldGet));
         return;
     }
 
@@ -99,8 +144,13 @@ static void parse_item(struct Parser* self, struct Scopes* stmts, const int top)
         return;
     }
 
-    expect_tkn(self, TK_Equal);
-    const NodeIdx val_idx = parse_expr_add(self);
+    NodeIdx val_idx;
+    if (!top && self->nodes.kind[ty_idx] == RetTy && token->kind == TK_LBrace) {
+        val_idx = parse_struct_lit(self);
+    } else {
+        expect_tkn(self, TK_Equal);
+        val_idx = parse_expr_add(self);
+    }
     if (val_idx == UINT32_MAX) {
         exit(1);
     }
@@ -124,7 +174,7 @@ static void parse_block(struct Parser* self, struct Scopes* stmts, const int top
 }
 
 // `list`の中身を`self->scopes`に連続して置き、その範囲のScopeNodeを作る
-static int push_scope_node(struct Parser* self, const struct Scopes* list) {
+int push_scope_node(struct Parser* self, const struct Scopes* list) {
     const int start = self->scopes.len;
     for (int i = 0; i < list->len; i++) {
         if (push_scopes(&self->scopes, list->idxs[i]) < 0) {

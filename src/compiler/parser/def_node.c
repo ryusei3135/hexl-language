@@ -127,6 +127,136 @@ void make_param_node(struct Parser* self, const NodeIdx def_name_idx, const Node
     assemble_func_node(self, def_name_idx, make_null_param_node(self), ret_ty_idx);
 }
 
+static void expect_kind(struct Parser* self, const enum TknKind kind) {
+    const struct Tkn* t = current_tkn(self);
+    TryNull(t);
+    if (t->kind != kind) {
+        LOG_ERR("%s がありません -> %s", TK_NAME[kind], TK_NAME[t->kind]);
+        exit(1);
+    }
+    advance_tkn(self);
+}
+
+// メソッドの引数。第1引数だけは型を省略でき、自分自身のポインタになる(型はNullTy)
+static NodeIdx parse_method_params(struct Parser* self) {
+    expect_kind(self, TK_LParen);
+    int tree = -1;
+    int count = 0;
+    for (;;) {
+        const struct Tkn* t = current_tkn(self);
+        TryNull(t);
+        if (t->kind == TK_RParen) {
+            advance_tkn(self);
+            break;
+        }
+        if (count > 0) {
+            expect_kind(self, TK_Comma);
+            t = current_tkn(self);
+        }
+        if (t->kind != TK_Ident) {
+            LOG_ERR("引数の名前がありません %s", TK_NAME[t->kind]);
+            exit(1);
+        }
+        const NodeIdx name = t->val_idx;
+        advance_tkn(self);
+        NodeIdx ty;
+        if (current_tkn(self) != NULL && GET_TKN_KIND(self) == TK_Colon) {
+            advance_tkn(self);
+            ty = parse_value_ty_node(self);
+        } else if (count == 0) {
+            ty = (NodeIdx)push_nodes(&self->nodes, NullTy, 0, 0);
+        } else {
+            LOG_ERR("型を省略できるのは第1引数だけです: %s", str_table_get(name));
+            exit(1);
+        }
+        const int param = push_nodes(&self->nodes, Param, name, ty);
+        tree = tree < 0 ? param : push_nodes(&self->nodes, ParamBranch, (NodeIdx)tree, (NodeIdx)param);
+        count++;
+    }
+    return tree < 0 ? make_null_param_node(self) : (NodeIdx)tree;
+}
+
+static void add_field(struct Parser* self, struct StructDef* def, const NodeIdx name, const NodeIdx ty) {
+    uint32_t size = 0;
+    if (self->nodes.kind[ty] == TyName) {
+        const char* t = str_table_get(self->nodes.left[ty]);
+        if (strcmp(t, "char") == 0) size = 1;
+        if (strcmp(t, "int") == 0) size = 4;
+        if (strcmp(t, "i64") == 0) size = 8;
+    }
+    if (size == 0) {
+        LOG_ERR("フィールドの型はchar, int, i64だけです: %s", str_table_get(name));
+        exit(1);
+    }
+    for (int i = 0; i < def->field_len; i++) {
+        if (strcmp(str_table_get(def->fields[i].name_idx), str_table_get(name)) == 0) {
+            LOG_ERR("フィールドが重複しています: %s", str_table_get(name));
+            exit(1);
+        }
+    }
+    if (def->field_len >= MAX_FIELDS) {
+        LOG_ERR("フィールドが多すぎます");
+        exit(1);
+    }
+    const uint32_t offset = (def->size + size - 1) / size * size;
+    def->fields[def->field_len++] = (struct StructField){name, ty, offset, size};
+    def->size = offset + size;
+}
+
+// `name: struct { ... }` (current_tknは`{`)
+static void parse_struct(struct Parser* self, const NodeIdx struct_name) {
+    struct StructDef* def = add_struct(struct_name);
+    expect_kind(self, TK_LBrace);
+    for (;;) {
+        const struct Tkn* t = current_tkn(self);
+        TryNull(t);
+        if (t->kind == TK_RBrace) {
+            advance_tkn(self);
+            break;
+        }
+        if (t->kind != TK_Ident) {
+            LOG_ERR("structの中で使えないトークンです %s", TK_NAME[t->kind]);
+            exit(1);
+        }
+        const NodeIdx name = t->val_idx;
+        advance_tkn(self);
+        expect_kind(self, TK_Colon);
+
+        NodeIdx ty;
+        TryNull(current_tkn(self));
+        if (GET_TKN_KIND(self) == TK_LParen) {
+            ty = (NodeIdx)push_nodes(&self->nodes, NullTy, 0, 0);
+        } else {
+            ty = parse_value_ty_node(self);
+        }
+        TryNull(current_tkn(self));
+        if (GET_TKN_KIND(self) != TK_LParen && GET_TKN_KIND(self) != TK_LBrace) {
+            add_field(self, def, name, ty);
+            continue;
+        }
+
+        // メソッドは `struct名.メソッド名` という関数になる
+        char mangled[256];
+        const int len = snprintf(mangled, sizeof(mangled), "%s.%s",
+            str_table_get(struct_name), str_table_get(name));
+        if (len < 0 || len >= (int)sizeof(mangled)) {
+            LOG_ERR("名前が長すぎます");
+            exit(1);
+        }
+        const int func_name = push_str_table(mangled, (uint32_t)len);
+        const NodeIdx params = GET_TKN_KIND(self) == TK_LParen
+            ? parse_method_params(self) : make_null_param_node(self);
+        const int body = parse_scope_expr(self);
+        push_func_nodes(&self->func_nodes, (NodeIdx)func_name, params, (NodeIdx)body, ty);
+    }
+    // 末尾のパディング
+    uint32_t align = 1;
+    for (int i = 0; i < def->field_len; i++) {
+        if (def->fields[i].size > align) align = def->fields[i].size;
+    }
+    def->size = (def->size + align - 1) / align * align;
+}
+
 // 呼び出し元では、必ずトークンが TK_Identでなければいけない
 // 引数`def_name_idx`は定義の名前 
 int parse_def_syntax(struct Parser* self, const int def_name_idx) {
@@ -151,6 +281,12 @@ int parse_def_syntax(struct Parser* self, const int def_name_idx) {
             }    
             break;
         case TK_Ident:
+            if (strcmp(str_table_get(current_tkn(self)->val_idx), "struct") == 0 &&
+                peek_tkn(self) != NULL && peek_tkn(self)->kind == TK_LBrace) {
+                advance_tkn(self);
+                parse_struct(self, def_name_idx);
+                break;
+            }
             const NodeIdx ty_idx = parse_value_ty_node(self);
             TryNull(current_tkn(self));
             const enum TknKind k = current_tkn(self)->kind;

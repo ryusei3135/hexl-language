@@ -272,6 +272,12 @@ int lexer(const char* content, const size_t len) {
                 if (!resolve_symbol_chr(current_chr, &tkn.kind)) {
                     return lex_error("unexpected symbol");
                 }
+                // `::` は1つのトークン
+                if (tkn.kind == TK_Colon && idx + 1 < len && content[idx + 1] == ':') {
+                    tkn.kind = TK_ColonColon;
+                    idx++;
+                    lex.col++;
+                }
                 if (!push_tkn(tkn)) return lex_error("out of memory");
                 break;
             }

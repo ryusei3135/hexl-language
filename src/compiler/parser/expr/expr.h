@@ -5,7 +5,10 @@
 
 NodeIdx parse_expr_add(struct Parser* self);
 
+NodeIdx parse_member(struct Parser* self, const NodeIdx obj_idx, const enum NodeKind kind);
+
 // scope.c
+int push_scope_node(struct Parser* self, const struct Scopes* list);
 int parse_scope_expr(struct Parser* self);
 void parse_scope_ty(struct Parser* self, const NodeIdx name_idx, struct Scopes* parent, const int top);
 

@@ -22,6 +22,8 @@ enum TknKind {
 
     TK_OWNER,
     TK_CONTR,
+    // `::`
+    TK_ColonColon,
 };
 
 /* TknKind と同じ順序で並べること */
@@ -30,7 +32,7 @@ static const char *const TK_NAME[] = {
     "Colon", "LBrace", "RBrace", "Asterisk", "Plus", "Minus", 
     "Equal", "Slash", "Comma", "LBracket", "RBracket", 
     
-    "owner", "contr"
+    "owner", "contr", "ColonColon"
 };
 
 struct Tkn {

@@ -28,13 +28,22 @@ int convert_global_def_asmcode(struct AsmGen* self, const struct Instructions* i
     return 0;
 }
 
+// rsp, rbpと、呼び出し元に保存の義務がある rbx, r12-r15 は使わない
+static void reserve_fixed_regs(void) {
+    reserv_reg(3);
+    reserv_reg(4);
+    reserv_reg(5);
+    for (int r = 12; r <= 15; r++) {
+        reserv_reg(r);
+    }
+}
+
 int convert_ssa_to_asmcode(
     struct AsmGen* self,
     const struct Instructions* ir
 ) {
     init_reg_allocator(16);
-    reserv_reg(4);
-    reserv_reg(5);
+    reserve_fixed_regs();
 
     for (uint32_t i = 0; i < ir->ir_len; i++) {
         switch (ir->kinds[i]) {
@@ -45,8 +54,7 @@ int convert_ssa_to_asmcode(
                 push_asmcode_to_stack(self);
                 if (ir->types[i] == IRT_FUNC) {
                     init_reg_allocator(16);
-                    reserv_reg(4);
-                    reserv_reg(5);
+                    reserve_fixed_regs();
                 }
                 break;
             case IRK_Add:
@@ -67,9 +75,15 @@ int convert_ssa_to_asmcode(
                     return -1;
                 push_asmcode_to_stack(self);
                 break;
+            case IRK_Load:
+            case IRK_Store:
+            case IRK_Param:
+            case IRK_Arg:
+            case IRK_ArgAddr:
+            case IRK_Call:
             case IRK_END_FUNC:
-                append_buf_format(stack_frame_end());
-                push_asmcode_to_stack(self);
+                if (assemble_struct_code(self, ir, i) == -1)
+                    return -1;
                 break;
             case IRK_Mem:
                 if (ir->types[i] == IRT_STACK) {

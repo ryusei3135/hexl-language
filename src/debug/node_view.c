@@ -37,6 +37,14 @@ static const char* instruction_kind_name(enum InstructionKind kind) {
         case IRK_Mov: return "mov";
         case IRK_Ret: return "ret";
         case IRK_Mem: return "mem";
+        case IRK_Label: return "label";
+        case IRK_END_FUNC: return "end";
+        case IRK_Load: return "load";
+        case IRK_Store: return "store";
+        case IRK_Param: return "param";
+        case IRK_Arg: return "arg";
+        case IRK_ArgAddr: return "arg.addr";
+        case IRK_Call: return "call";
         default: return "unknown";
     }
 }
