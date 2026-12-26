@@ -177,9 +177,64 @@ static NodeIdx parse_method_params(struct Parser* self) {
     return tree < 0 ? make_null_param_node(self) : (NodeIdx)tree;
 }
 
-// `name: struct { ... }` (current_tknは`{`)
+// `<T, U>` を読んで、作成中の構造体にジェネリックのノードを追加する (current_tknは`<`)
+static void parse_generic_params(struct Parser* self, const int struct_idx) {
+    expect_kind(self, TK_LAngleBracket);
+    for (;;) {
+        const struct Tkn* t = current_tkn(self);
+        TryNull(t);
+        if (t->kind != TK_Ident) {
+            LOG_ERR("ジェネリックの名前が必要です %s", TK_NAME[t->kind]);
+            exit(1);
+        }
+        const NodeIdx name = t->val_idx;
+        const char* str = str_table_get(name);
+        if (strcmp(str, "pub") == 0 || strcmp(str, "ret") == 0) {
+            LOG_ERR("ジェネリックの名前に使えません: %s", str);
+            exit(1);
+        }
+        if (find_struct_generic_ty(self, struct_idx, name) >= 0) {
+            LOG_ERR("ジェネリックが重複しています: %s", str);
+            exit(1);
+        }
+        const int node = push_nodes(&self->nodes, Generic, name,
+            self->struct_nodes.generic_len[struct_idx]);
+        if (node < 0 || add_struct_generic_ty(&self->struct_nodes, node) == ErrMemAllocFailed) {
+            LOG_ERR("ジェネリックの追加に失敗しました");
+            exit(1);
+        }
+        advance_tkn(self);
+
+        t = current_tkn(self);
+        TryNull(t);
+        if (t->kind == TK_RAngleBracket) {
+            advance_tkn(self);
+            return;
+        }
+        expect_kind(self, TK_Comma);
+    }
+}
+
+// `name: struct { ... }` か `name: <T, ..>struct { ... }` (current_tknは`<`か`{`)
 static void parse_struct(struct Parser* self, const NodeIdx struct_name) {
     const int struct_idx = make_new_struct(&self->struct_nodes, struct_name);
+
+    if (struct_idx < 0) {
+        exit(1);
+    }
+
+    TryNull(current_tkn(self));
+    if (GET_TKN_KIND(self) == TK_LAngleBracket) {
+        parse_generic_params(self, struct_idx);
+        const struct Tkn* t = current_tkn(self);
+        TryNull(t);
+        if (t->kind != TK_Ident || strcmp(str_table_get(t->val_idx), "struct") != 0) {
+            LOG_ERR("`<..>`の後には`struct`が必要です");
+            exit(1);
+        }
+        advance_tkn(self);
+    }
+    self->generic_struct_idx = struct_idx;
 
     expect_kind(self, TK_LBrace);
     for (;;) {
@@ -226,6 +281,7 @@ static void parse_struct(struct Parser* self, const NodeIdx struct_name) {
     }
     
     make_struct_padding(self, struct_idx);
+    self->generic_struct_idx = -1;
 }
 
 // 呼び出し元では、必ずトークンが TK_Identでなければいけない
@@ -240,6 +296,9 @@ int parse_def_syntax(struct Parser* self, const int def_name_idx) {
     TryNull(current_tkn(self));
 
     switch (GET_TKN_KIND(self)) {
+        case TK_LAngleBracket:
+            parse_struct(self, def_name_idx);
+            break;
         case TK_LBrace:
             // スコープ型
             parse_scope_ty(self, def_name_idx, NULL, 1);

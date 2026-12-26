@@ -28,10 +28,16 @@ static uint32_t alloc_object(struct IR* self, const uint32_t size) {
     return self->count_stack_size;
 }
 
-static enum InstructionType scalar_ty(const struct IR* self, NodeIdx ty_idx) {
+// `[型]`の外側を外し、ジェネリックは型引数に置き換える
+static NodeIdx value_ty(const struct IR* self, NodeIdx ty_idx) {
     if (self->nodes->kind[ty_idx] == MemStack) {
         ty_idx = self->nodes->left[ty_idx];
     }
+    return subst_ty(self, ty_idx);
+}
+
+static enum InstructionType scalar_ty(const struct IR* self, NodeIdx ty_idx) {
+    ty_idx = value_ty(self, ty_idx);
     enum InstructionType ty;
     if (self->nodes->kind[ty_idx] != TyName ||
         resolve_ty_name(self->nodes->left[ty_idx], &ty) == -1 ||
@@ -39,17 +45,6 @@ static enum InstructionType scalar_ty(const struct IR* self, NodeIdx ty_idx) {
         FAIL("ここで使える型はchar, int, i64です");
     }
     return ty;
-}
-
-// 型が構造体ならその番号、違えば -1
-static int struct_of(const struct IR* self, NodeIdx ty_idx) {
-    if (self->nodes->kind[ty_idx] == MemStack) {
-        ty_idx = self->nodes->left[ty_idx];
-    }
-    if (self->nodes->kind[ty_idx] != TyName) {
-        return -1;
-    }
-    return find_struct(self->struct_def_node, self->nodes->left[ty_idx]);
 }
 
 static const char* struct_name(const struct IR* self, const int def) {
@@ -107,6 +102,8 @@ struct Callee {
     NodeIdx name_idx;
     NodeIdx ret_ty_idx;
     NodeIdx params[MAX_ARGS];
+    // 型引数を当てはめた後の引数の型
+    NodeIdx param_tys[MAX_ARGS];
     int params_len;
     int has_self;
     // selfとして渡すオブジェクト
@@ -115,11 +112,14 @@ struct Callee {
     int ret_struct;
 };
 
-static struct Callee find_callee(const struct IR* self, const NodeIdx call_idx) {
+// `expected`は戻り値を受け取る構造体(なければ -1)。`Data::new()`の型引数の推論に使う
+static struct Callee find_callee(struct IR* self, const NodeIdx call_idx, const int expected) {
     const struct Nodes* n = self->nodes;
     const NodeIdx member = n->left[call_idx];
     const NodeIdx obj = n->left[member];
-    const char* method = str_table_get(n->right[member]);
+    // 具体化で文字列テーブルが動くので、コピーしておく
+    char method[256];
+    snprintf(method, sizeof(method), "%s", str_table_get(n->right[member]));
 
     struct Callee c = {0};
     // `Struct::func()` はselfなし、`var:method()` はselfあり
@@ -144,25 +144,57 @@ static struct Callee find_callee(const struct IR* self, const NodeIdx call_idx) 
         c.self_base = self->var_table->var_def_idx[slot];
     }
 
-    char name[256];
-    snprintf(name, sizeof(name), "%s.%s", struct_name(self, def), method);
+    // `Data::new()`は、受け取る型か今の型から型引数を決める
+    if (is_path && self->struct_def_node->generic_len[def] > 0) {
+        const int k = expected >= 0 ? find_instance(self, expected) : -1;
+        const int inferred = k >= 0 && self->instances[k].template_idx == def
+            ? expected : current_instance_of(self, def);
+        if (inferred < 0) {
+            FAIL("型引数を推論できません: %s::%s()", struct_name(self, def), method);
+        }
+        def = inferred;
+    }
+
+    const int instance = find_instance(self, def);
+    const int template_idx = instance >= 0 ? self->instances[instance].template_idx : def;
+    char name[512];
+    snprintf(name, sizeof(name), "%s.%s", struct_name(self, template_idx), method);
     for (uint32_t i = 0; i < self->func_nodes->node_len; i++) {
         if (strcmp(str_table_get(self->func_nodes->func_name_idx[i]), name) != 0) {
             continue;
         }
         c.name_idx = self->func_nodes->func_name_idx[i];
+        if (instance >= 0) {
+            char symbol[512];
+            const int len = snprintf(symbol, sizeof(symbol), "%s.%s", struct_name(self, def), method);
+            const int symbol_idx = push_str_table(symbol, (uint32_t)len);
+            if (symbol_idx < 0) {
+                FAIL("メモリの確保に失敗しました");
+            }
+            c.name_idx = (NodeIdx)symbol_idx;
+        }
+
+        // 引数と戻り値の型は、呼び出される側の型引数で読む
+        const int caller = self->instance;
+        self->instance = instance;
         c.ret_ty_idx = self->func_nodes->ret_ty_idx[i];
         while (n->kind[c.ret_ty_idx] == PubTy) {
             c.ret_ty_idx = n->left[c.ret_ty_idx];
         }
+        c.ret_ty_idx = value_ty(self, c.ret_ty_idx);
         collect(n, self->func_nodes->param_idx[i], c.params, &c.params_len);
-        c.has_self = c.params_len > 0 && n->kind[n->right[c.params[0]]] == NullTy;
-        c.ret_struct = struct_of(self, c.ret_ty_idx);
+        for (int p = 0; p < c.params_len; p++) {
+            c.param_tys[p] = value_ty(self, n->right[c.params[p]]);
+        }
+        c.has_self = c.params_len > 0 && n->kind[c.param_tys[0]] == NullTy;
+        c.ret_struct = resolve_struct_ty(self, c.ret_ty_idx);
+        self->instance = caller;
+
         if (c.has_self && is_path) {
             FAIL("%s はselfを取るので、変数から`:`で呼んでください", name);
         }
         if (!c.has_self && !is_path) {
-            FAIL("%s は`%s::%s()`で呼んでください", name, struct_name(self, def), method);
+            FAIL("%s は`%s::%s()`で呼んでください", name, struct_name(self, template_idx), method);
         }
         return c;
     }
@@ -186,7 +218,7 @@ static NodeIdx gen_call_ir(struct IR* self, const NodeIdx call_idx, const struct
     // 入れ子の呼び出しがあるので、引数の値を先にすべて計算する
     NodeIdx values[MAX_ARGS];
     for (int i = 0; i < argc; i++) {
-        const NodeIdx ty_idx = n->right[c->params[first + i]];
+        const NodeIdx ty_idx = c->param_tys[first + i];
         const NodeIdx expr = self->scopes->idxs[n->left[list] + i];
         if (gen_expr(self, ty_idx, expr, &values[i]) < 0) {
             exit(1);
@@ -200,7 +232,7 @@ static NodeIdx gen_call_ir(struct IR* self, const NodeIdx call_idx, const struct
         emit(self, IRK_ArgAddr, IRT_I64, UINT32_MAX, c->self_base, 0);
     }
     for (int i = 0; i < argc; i++) {
-        emit(self, IRK_Arg, scalar_ty(self, n->right[c->params[first + i]]), UINT32_MAX, values[i], 0);
+        emit(self, IRK_Arg, scalar_ty(self, c->param_tys[first + i]), UINT32_MAX, values[i], 0);
     }
 
     NodeIdx result = UINT32_MAX;
@@ -214,7 +246,7 @@ static NodeIdx gen_call_ir(struct IR* self, const NodeIdx call_idx, const struct
 }
 
 int gen_value_call(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx* out_value) {
-    const struct Callee c = find_callee(self, node_idx);
+    const struct Callee c = find_callee(self, node_idx, -1);
     if (c.ret_struct >= 0 || self->nodes->kind[c.ret_ty_idx] == NullTy ||
         scalar_ty(self, c.ret_ty_idx) != scalar_ty(self, ty_idx)) {
         FAIL("戻り値の型が式の型と違います: %s", str_table_get(c.name_idx));
@@ -224,7 +256,7 @@ int gen_value_call(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx
 }
 
 int gen_stmt_call(struct IR* self, const NodeIdx node_idx) {
-    const struct Callee c = find_callee(self, node_idx);
+    const struct Callee c = find_callee(self, node_idx, -1);
     const uint32_t dest = c.ret_struct >= 0 ? alloc_object(self, self->struct_def_node->size[c.ret_struct]) : 0;
     gen_call_ir(self, node_idx, &c, dest);
     return 0;
@@ -239,6 +271,10 @@ static void gen_struct_value(struct IR* self, const int def, const NodeIdx expr,
 
     switch (n->kind[expr]) {
         case StructLit: {
+            if (n->right[expr] != UINT32_MAX && resolve_struct_ty(self, n->right[expr]) != def) {
+                FAIL("構造体の型が違います: %s", struct_name(self, def));
+            }
+            // 型引数の具体化で配列が増えても、フィールドの配列は動かない
             const NodeIdx list = n->left[expr];
             int done[MAX_FIELDS] = {0};
             for (NodeIdx i = 0; i < n->right[list]; i++) {
@@ -272,7 +308,7 @@ static void gen_struct_value(struct IR* self, const int def, const NodeIdx expr,
             break;
         }
         case CallExpr: {
-            const struct Callee c = find_callee(self, expr);
+            const struct Callee c = find_callee(self, expr, def);
             if (c.ret_struct != def) {
                 FAIL("戻り値の構造体の型が違います: %s", str_table_get(c.name_idx));
             }
@@ -304,7 +340,7 @@ int gen_struct_def(struct IR* self, const NodeIdx def_var_idx, const NodeIdx val
         return 1;
     }
 
-    const int def = struct_of(self, ty_idx);
+    const int def = resolve_struct_ty(self, ty_idx);
     if (def < 0) {
         return 0;
     }
@@ -322,7 +358,7 @@ int gen_params(struct IR* self, const uint32_t func_idx, const NodeIdx ret_ty_id
     int len = 0;
     collect(n, self->func_nodes->param_idx[func_idx], params, &len);
 
-    self->ret_struct = struct_of(self, ret_ty_idx);
+    self->ret_struct = resolve_struct_ty(self, ret_ty_idx);
     const int hidden = self->ret_struct >= 0;
     if (len + hidden > MAX_ARGS) {
         FAIL("引数は%d個までです", MAX_ARGS);
@@ -351,7 +387,9 @@ int gen_params(struct IR* self, const uint32_t func_idx, const NodeIdx ret_ty_id
             if (owner_name < 0) {
                 return ErrMemAllocFailed;
             }
-            const int def = find_struct(self->struct_def_node, (NodeIdx)owner_name);
+            const int def = self->instance >= 0
+                ? self->instances[self->instance].struct_idx
+                : find_struct(self->struct_def_node, (NodeIdx)owner_name);
             r = push_struct_var(self->var_table, name, def, slots[i + hidden] | IR_INDIRECT);
         } else {
             const NodeIdx val = load(self, scalar_ty(self, ty_idx), slots[i + hidden], 0);

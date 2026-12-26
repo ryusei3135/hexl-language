@@ -24,6 +24,8 @@ static const char* node_kind_name(enum NodeKind kind) {
         case RetTy: return "RetTy";
         case ContrTy: return "ContrTy";
         case OwnerTy: return "OwnerTy";
+        case Generic: return "generic";
+        case GenericTy: return "GenericTy";
         default: return "Unknown";
     }
 }

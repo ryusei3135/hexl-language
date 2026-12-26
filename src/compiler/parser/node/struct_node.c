@@ -31,7 +31,7 @@ int init_struct_def_node(struct StructDefNodes* self) {
         goto allocation_failed;
     }
 
-    if (init_generic_node(self) == ErrMemAllocFailed) {
+    if (init_struct_generic_node(self) == ErrMemAllocFailed) {
         goto allocation_failed;
     }
 
@@ -109,13 +109,31 @@ static int realloc_field_mem(struct StructDefNodes* self, const NodeIdx struct_i
 }
 
 // 構造体のフィールドのパディングを作成
-void make_struct_padding(struct Parser* self, const NodeIdx struct_idx) {
+void pad_struct(struct StructDefNodes* self, const NodeIdx struct_idx) {
     // 末尾のパディング
     uint32_t align = 1;
-    for (uint32_t i = 0; i < self->struct_nodes.field_len[struct_idx]; i++) {
-        if (self->struct_nodes.fields[struct_idx][i].size > align) align = self->struct_nodes.fields[struct_idx][i].size;
+    for (uint32_t i = 0; i < self->field_len[struct_idx]; i++) {
+        if (self->fields[struct_idx][i].size > align) align = self->fields[struct_idx][i].size;
     }
-    self->struct_nodes.size[struct_idx] = (self->struct_nodes.size[struct_idx] + align - 1) / align * align;
+    self->size[struct_idx] = (self->size[struct_idx] + align - 1) / align * align;
+}
+
+void make_struct_padding(struct Parser* self, const NodeIdx struct_idx) {
+    pad_struct(&self->struct_nodes, struct_idx);
+}
+
+int push_struct_field(struct StructDefNodes* self, const NodeIdx struct_idx,
+    const NodeIdx name, const NodeIdx ty, const uint32_t size) {
+    // フィールドのメモリが足りなくなった
+    if (realloc_field_mem(self, struct_idx) == ErrMemAllocFailed) {
+        return ErrMemAllocFailed;
+    }
+    const uint32_t offset = size == 0 ? 0 : (self->size[struct_idx] + size - 1) / size * size;
+    self->fields[struct_idx][self->field_len[struct_idx]++] = (struct StructField){name, ty, offset, size};
+    if (size != 0) {
+        self->size[struct_idx] = offset + size;
+    }
+    return 0;
 }
 
 // 指定されたidxにある構造体にフィールドを追加する
@@ -129,15 +147,12 @@ int add_struct_field(struct Parser* self, const NodeIdx struct_idx, const NodeId
         if (strcmp(t, "int") == 0) size = 4;
         if (strcmp(t, "i64") == 0) size = 8;
     }
-    if (size == 0) {
+    // ジェネリックの型は、型が決まるまでサイズもオフセットも決まらない(どちらも0)
+    const int is_generic = self->nodes.kind[ty] == Generic;
+    if (size == 0 && !is_generic) {
         LOG_ERR("フィールドの型はchar, int, i64だけです: %s", str_table_get(name));
         exit(1);
     }
-    // フィールドのメモリが足りなくなった
-    if (realloc_field_mem(struct_node, struct_idx) == ErrMemAllocFailed) {
-        return ErrMemAllocFailed;
-    }
-
     for (uint32_t i = 0; i < struct_node->field_len[struct_idx]; i++) {
         if (strcmp(str_table_get(struct_node->fields[struct_idx][i].name_idx), str_table_get(name)) == 0) {
             LOG_ERR("フィールドが重複しています: %s", str_table_get(name));
@@ -149,10 +164,7 @@ int add_struct_field(struct Parser* self, const NodeIdx struct_idx, const NodeId
         LOG_ERR("フィールドが多すぎます");
         exit(1);
     }
-    const uint32_t offset = (struct_node->size[struct_idx] + size - 1) / size * size;
-    struct_node->fields[struct_idx][struct_node->field_len[struct_idx]++] = (struct StructField){name, ty, offset, size};
-    struct_node->size[struct_idx] = offset + size;
-    return 0;
+    return push_struct_field(struct_node, struct_idx, name, ty, size);
 }
 
 // この関数では構造体の名前だけ登録

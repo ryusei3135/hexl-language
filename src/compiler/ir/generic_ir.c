@@ -1,0 +1,149 @@
+/*
+*  ジェネリックの構造体を、型引数ごとの構造体にする(具体化)
+*  具体化した構造体は `Data$int` という名前で、普通の構造体と同じように扱う
+*/
+
+#include "ir.h"
+
+#include "../parser/node/node_mem.h"
+
+#define FAIL(...) do { LOG_ERR(__VA_ARGS__); exit(1); } while (0)
+
+
+// 型がジェネリックなら、具体化中の型引数に置き換える
+NodeIdx subst_ty(const struct IR* self, const NodeIdx ty_idx) {
+    if (self->nodes->kind[ty_idx] != Generic) {
+        return ty_idx;
+    }
+    if (self->instance < 0) {
+        FAIL("ジェネリックの型はここでは使えません: %s", str_table_get(self->nodes->left[ty_idx]));
+    }
+    return self->instances[self->instance].args[self->nodes->right[ty_idx]];
+}
+
+// 具体化した構造体なら instances の中の位置、違えば -1
+int find_instance(const struct IR* self, const int struct_idx) {
+    for (int i = 0; i < self->instance_len; i++) {
+        if (self->instances[i].struct_idx == struct_idx) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// 具体化中の構造体が`template_idx`から作ったものならそのidx、違えば -1
+int current_instance_of(const struct IR* self, const int template_idx) {
+    if (self->instance < 0 || self->instances[self->instance].template_idx != template_idx) {
+        return -1;
+    }
+    return self->instances[self->instance].struct_idx;
+}
+
+// 型引数に使える型のバイトサイズ
+static uint32_t arg_size(const struct IR* self, const NodeIdx ty_idx) {
+    if (self->nodes->kind[ty_idx] == TyName) {
+        const char* t = str_table_get(self->nodes->left[ty_idx]);
+        if (strcmp(t, "char") == 0) return 1;
+        if (strcmp(t, "int") == 0) return 4;
+        if (strcmp(t, "i64") == 0) return 8;
+    }
+    FAIL("型引数はchar, int, i64だけです");
+}
+
+// `template_idx`を`args`で具体化する。作成済みならそれを返す
+static int instantiate(struct IR* self, const int template_idx, const NodeIdx* args, const uint32_t len) {
+    struct StructDefNodes* sn = self->struct_def_node;
+
+    char name[256];
+    int n = snprintf(name, sizeof(name), "%s", str_table_get(sn->name_idx[template_idx]));
+    for (uint32_t i = 0; i < len && n >= 0 && n < (int)sizeof(name); i++) {
+        n += snprintf(name + n, sizeof(name) - (size_t)n, "$%s", str_table_get(self->nodes->left[args[i]]));
+    }
+    if (n < 0 || n >= (int)sizeof(name)) {
+        FAIL("名前が長すぎます");
+    }
+    const int name_idx = push_str_table(name, (uint32_t)n);
+    if (name_idx < 0) {
+        FAIL("メモリの確保に失敗しました");
+    }
+    const int found = find_struct(sn, (NodeIdx)name_idx);
+    if (found >= 0) {
+        return found;
+    }
+
+    if (self->instance_len >= self->instance_cap) {
+        const int new_cap = self->instance_cap + INIT_MALLOC_MEM_LEN;
+        struct Instance* tmp = realloc(self->instances, sizeof(*tmp) * (size_t)new_cap);
+        if (tmp == NULL) {
+            FAIL("メモリの確保に失敗しました");
+        }
+        self->instances = tmp;
+        self->instance_cap = new_cap;
+    }
+
+    const int struct_idx = make_new_struct(sn, (NodeIdx)name_idx);
+    if (struct_idx < 0) {
+        FAIL("構造体の具体化に失敗しました: %s", name);
+    }
+    for (uint32_t i = 0; i < sn->field_len[template_idx]; i++) {
+        const struct StructField field = sn->fields[template_idx][i];
+        NodeIdx ty_idx = field.ty_idx;
+        uint32_t size = field.size;
+        if (self->nodes->kind[ty_idx] == Generic) {
+            ty_idx = args[self->nodes->right[ty_idx]];
+            size = arg_size(self, ty_idx);
+        }
+        if (push_struct_field(sn, struct_idx, field.name_idx, ty_idx, size) == ErrMemAllocFailed) {
+            FAIL("メモリの確保に失敗しました");
+        }
+    }
+    pad_struct(sn, struct_idx);
+
+    struct Instance* instance = &self->instances[self->instance_len++];
+    instance->struct_idx = struct_idx;
+    instance->template_idx = template_idx;
+    memcpy(instance->args, args, sizeof(*args) * len);
+    return struct_idx;
+}
+
+// 型が構造体ならその番号、違えば -1。`Data<int>`はここで具体化する
+int resolve_struct_ty(struct IR* self, NodeIdx ty_idx) {
+    const struct Nodes* nodes = self->nodes;
+    struct StructDefNodes* sn = self->struct_def_node;
+    if (nodes->kind[ty_idx] == MemStack) {
+        ty_idx = nodes->left[ty_idx];
+    }
+    ty_idx = subst_ty(self, ty_idx);
+
+    if (nodes->kind[ty_idx] == TyName) {
+        const int def = find_struct(sn, nodes->left[ty_idx]);
+        if (def < 0 || sn->generic_len[def] == 0) {
+            return def;
+        }
+        // 構造体の中では、型引数を省いた自分の名前は今の型を指す
+        const int current = current_instance_of(self, def);
+        if (current < 0) {
+            FAIL("型引数が必要です: %s", str_table_get(sn->name_idx[def]));
+        }
+        return current;
+    }
+    if (nodes->kind[ty_idx] != GenericTy) {
+        return -1;
+    }
+
+    const int def = find_struct(sn, nodes->left[ty_idx]);
+    if (def < 0 || sn->generic_len[def] == 0) {
+        FAIL("ジェネリックの構造体ではありません: %s", str_table_get(nodes->left[ty_idx]));
+    }
+    const NodeIdx list = nodes->right[ty_idx];
+    const uint32_t len = nodes->right[list];
+    if (len != sn->generic_len[def] || len > MAX_GENERICS) {
+        FAIL("型引数の数が違います: %s", str_table_get(nodes->left[ty_idx]));
+    }
+    NodeIdx args[MAX_GENERICS];
+    for (uint32_t i = 0; i < len; i++) {
+        args[i] = subst_ty(self, self->scopes->idxs[nodes->left[list] + i]);
+        arg_size(self, args[i]);
+    }
+    return instantiate(self, def, args, len);
+}

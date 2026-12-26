@@ -1,4 +1,6 @@
 #include "parse.h"
+#include "node/node_mem.h"
+#include "expr/expr.h"
 
 
 NodeIdx parse_value_ty_node(struct Parser* self) {
@@ -10,6 +12,32 @@ NodeIdx parse_value_ty_node(struct Parser* self) {
     return ty_idx;
 }
 
+
+NodeIdx parse_generic_args(struct Parser* self) {
+    struct Scopes args;
+    if (init_scopes(&args) == -1) {
+        exit(1);
+    }
+    advance_tkn(self);
+    for (;;) {
+        if (push_scopes(&args, parse_value_ty_node(self)) < 0) {
+            exit(1);
+        }
+        const struct Tkn* t = current_tkn(self);
+        TryNull(t);
+        if (t->kind == TK_RAngleBracket) {
+            break;
+        }
+        if (t->kind != TK_Comma) {
+            LOG_ERR("`,`か`>`が必要です %s", TK_NAME[t->kind]);
+            exit(1);
+        }
+        advance_tkn(self);
+    }
+    const int list = push_scope_node(self, &args);
+    del_scopes(&args);
+    return (NodeIdx)list;
+}
 
 // 呼び出し元では必ず`:`が来ている前提で、`current_tkn`からは
 // identが来る前提の関数
@@ -76,7 +104,19 @@ NodeIdx parse_ty_node(struct Parser* self) {
             exit(1);
     }
 
-    const int base_ty_idx = push_nodes(&self->nodes, TyName, ty_name_idx, UINT32_MAX);
+    // 構造体のジェネリックと同じ名前なら、そのノードを参照する
+    int base_ty_idx = -1;
+    if (self->generic_struct_idx >= 0) {
+        base_ty_idx = find_struct_generic_ty(self, self->generic_struct_idx, ty_name_idx);
+    }
+    if (base_ty_idx < 0 && peek_tkn(self) != NULL && peek_tkn(self)->kind == TK_LAngleBracket) {
+        advance_tkn(self);
+        const NodeIdx args = parse_generic_args(self);
+        base_ty_idx = push_nodes(&self->nodes, GenericTy, ty_name_idx, args);
+    }
+    if (base_ty_idx < 0) {
+        base_ty_idx = push_nodes(&self->nodes, TyName, ty_name_idx, UINT32_MAX);
+    }
     // ポインタの数を数える
     int ptr_count = 0;
 

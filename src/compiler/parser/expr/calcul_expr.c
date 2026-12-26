@@ -78,6 +78,13 @@ static NodeIdx parse_expr_val(struct Parser* self) {
                 LOG_ERR("識別子の値がありません");
                 return UINT32_MAX;
             }
+            // `Data<int> { field: value }`
+            if (self->idx < self->tkns_len && GET_TKN_KIND(self) == TK_LAngleBracket) {
+                const NodeIdx args = parse_generic_args(self);
+                advance_tkn(self);
+                const NodeIdx ty = (NodeIdx)push_nodes(&self->nodes, GenericTy, (NodeIdx)val_idx, args);
+                return parse_struct_lit(self, ty);
+            }
             // `obj:field` `obj:method()` `Struct::func()`
             if (self->idx < self->tkns_len && GET_TKN_KIND(self) == TK_Colon) {
                 next_tkn(self);

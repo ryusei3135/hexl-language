@@ -22,6 +22,8 @@ struct Parser {
     struct Scopes scopes;
     struct FuncNodes func_nodes;
     struct StructDefNodes struct_nodes;
+    // パース中の構造体のidx。構造体の外では -1
+    int generic_struct_idx;
 };
 
 
@@ -51,6 +53,8 @@ int back_tkn(struct Parser* self);
 NodeIdx parse_ty_node(struct Parser* self);
 // `parse_ty_node`と同じだが、`ret`型は使えない場所(引数、戻り値の型など)で使う
 NodeIdx parse_value_ty_node(struct Parser* self);
+// `<int, ..>`を読んで型引数のScopeNodeを返す。呼び出し時も戻り時もcurrent_tknは括弧(`<`と`>`)
+NodeIdx parse_generic_args(struct Parser* self);
 
 int parse_def_syntax(struct Parser* self, const int def_name_idx);
 

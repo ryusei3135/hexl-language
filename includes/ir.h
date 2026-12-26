@@ -4,6 +4,17 @@
 #include "node.h"
 
 
+#define MAX_GENERICS 8
+
+// 型引数を当てはめて作った構造体
+struct Instance {
+    // 作った構造体と、元のジェネリックの構造体の番号
+    int struct_idx;
+    int template_idx;
+    // 型引数の型ノード(TyName)
+    NodeIdx args[MAX_GENERICS];
+};
+
 struct IR {
     struct Instructions ssa;
     // パーサーで作ったノードとスコープの情報
@@ -20,6 +31,12 @@ struct IR {
     // 構造体を返す関数の、構造体の番号(なければ -1)と戻り値の書き込み先
     int ret_struct;
     uint32_t sret_slot;
+
+    struct Instance* instances;
+    int instance_len;
+    int instance_cap;
+    // メソッドを生成中の具体化(instancesの中の位置)。なければ -1
+    int instance;
 };
 
 
@@ -41,4 +58,10 @@ NodeIdx gen_calcul_ir_node(
     const NodeIdx left,
     const NodeIdx right
 );
-NodeIdx resolve_func_ret_ty(struct IR* self, const NodeIdx idx);
+NodeIdx resolve_func_ret_ty(struct IR* self, const NodeIdx idx, const NodeIdx symbol_idx);
+
+// generic_ir.c
+NodeIdx subst_ty(const struct IR* self, const NodeIdx ty_idx);
+int find_instance(const struct IR* self, const int struct_idx);
+int current_instance_of(const struct IR* self, const int template_idx);
+int resolve_struct_ty(struct IR* self, NodeIdx ty_idx);

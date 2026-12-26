@@ -43,6 +43,10 @@ enum NodeKind: char {
     StructLit,
     // left=フィールド名, right=値の式
     FieldInit,
+    // 構造体のジェネリックの型 left=名前 (str_table), right=何番目の引数か
+    Generic,
+    // 型引数つきの型 `Data<int>` left=名前 (str_table), right=型引数のScopeNode
+    GenericTy,
 };
 
 struct Nodes {

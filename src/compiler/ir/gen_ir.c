@@ -22,12 +22,14 @@
     } while (0)
 
 
-int gen_expr(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx* out_value) {
+int gen_expr(struct IR* self, const NodeIdx expr_ty_idx, const NodeIdx node_idx, NodeIdx* out_value) {
     const struct Nodes* nodes = self->nodes;
     if (node_idx >= (NodeIdx)nodes->node_len) {
         LOG_ERR("ir生成中に無効なノードidxを参照しました: %u", node_idx);
         return ErrOutOfRange;
     }
+
+    const NodeIdx ty_idx = subst_ty(self, expr_ty_idx);
 
     switch (nodes->kind[node_idx]) {
         case NumLiteral:
@@ -198,6 +200,7 @@ static int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const N
                     if (is_stack) {
                         value_ty_idx = nodes->left[value_ty_idx];
                     }
+                    value_ty_idx = subst_ty(self, value_ty_idx);
                     TRY_GEN_EXPR(gen_expr(self, value_ty_idx, nodes->right[stmt_idx], &result));
 
                     if (is_stack && !is_ret) {
@@ -252,6 +255,60 @@ static int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const N
     return 0;
 }
 
+// メソッドならその構造体の番号、違えば -1
+static int method_owner(const struct IR* self, const uint32_t func_idx) {
+    const char* func = str_table_get(self->func_nodes->func_name_idx[func_idx]);
+    if (strchr(func, '.') == NULL) {
+        return -1;
+    }
+    char owner[256];
+    snprintf(owner, sizeof(owner), "%.*s", (int)strcspn(func, "."), func);
+    const int owner_name = push_str_table(owner, (uint32_t)strlen(owner));
+    return owner_name < 0 ? -1 : find_struct(self->struct_def_node, (NodeIdx)owner_name);
+}
+
+// 関数を1つ生成する。`symbol_idx`はラベルにする名前
+static int gen_func(struct IR* self, const uint32_t i, const NodeIdx symbol_idx) {
+    // 新しいスタックフレームを作成
+    if (make_new_stack_frame(&self->ssa) == -1) {
+        return -1;
+    }
+    // 変数は関数ごとに独立
+    self->var_table->len = 0;
+    self->count_stack_size = 0;
+    self->ret_struct = -1;
+    // ラベルを生成
+    const uint32_t label_idx = self->ssa.ir_len;
+    if (push_ssa_ir(&self->ssa, IRK_Label, IRT_FUNC, 0, symbol_idx, 0) == -1) {
+        return -1;
+    }
+
+    uint32_t result = resolve_func_ret_ty(self, i, symbol_idx);
+    if ((int)result < 0) {
+        return (int)result;
+    }
+
+    if (gen_params(self, i, result) < 0) {
+        return -1;
+    }
+
+    if (gen_scope_expr(self, self->func_nodes->body_start[i], result) < 0) {
+        return -1;
+    }
+
+    // この関数のスタックサイズをラベルに記録する(x86-64 ABIに合わせて16バイト境界)
+    const uint32_t objects = (self->count_stack_size + 7u) & ~7u;
+    self->ssa.val_idx[label_idx] = objects;
+    self->ssa.right_idx[label_idx] = (self->ssa.alloc_len + objects + 15u) & ~15u;
+    // `ret`がない関数も呼び出し元に戻る
+    if (self->ssa.kinds[self->ssa.ir_len - 1] != IRK_Ret &&
+        self->ssa.kinds[self->ssa.ir_len - 1] != IRK_END_FUNC &&
+        push_ssa_ir(&self->ssa, IRK_END_FUNC, IRT_FUNC, UINT32_MAX, 0, 0) < 0) {
+        return -1;
+    }
+    return 0;
+}
+
 int gen_ssa_ir(struct IR* self) {
     if (self == NULL || self->nodes == NULL || self->scopes == NULL ||
         self->func_nodes == NULL) {
@@ -259,44 +316,36 @@ int gen_ssa_ir(struct IR* self) {
         return -1;
     }
 
+    // ジェネリックでない関数を生成する。この中で使われた型が具体化される
     for (uint32_t i = 0; i < self->func_nodes->node_len; i++) {
-        // 新しいスタックフレームを作成
-        if (make_new_stack_frame(&self->ssa) == -1) {
-            return -1;
+        const int owner = method_owner(self, i);
+        if (owner >= 0 && self->struct_def_node->generic_len[owner] > 0) {
+            continue;
         }
-        // 変数は関数ごとに独立
-        self->var_table->len = 0;
-        self->count_stack_size = 0;
-        self->ret_struct = -1;
-        // ラベルを生成
-        const uint32_t label_idx = self->ssa.ir_len;
-        if (push_ssa_ir(&self->ssa, IRK_Label, IRT_FUNC, 0, self->func_nodes->func_name_idx[i], 0) == -1) {
-            return -1;
-        }
-        
-        uint32_t result = resolve_func_ret_ty(self, i);
-        if ((int)result < 0) {
-            return (int)result;
-        }
-
-        if (gen_params(self, i, result) < 0) {
-            return -1;
-        }
-
-        if (gen_scope_expr(self, self->func_nodes->body_start[i], result) < 0) {
-            return -1;
-        }
-        
-        // この関数のスタックサイズをラベルに記録する(x86-64 ABIに合わせて16バイト境界)
-        const uint32_t objects = (self->count_stack_size + 7u) & ~7u;
-        self->ssa.val_idx[label_idx] = objects;
-        self->ssa.right_idx[label_idx] = (self->ssa.alloc_len + objects + 15u) & ~15u;
-        // `ret`がない関数も呼び出し元に戻る
-        if (self->ssa.kinds[self->ssa.ir_len - 1] != IRK_Ret &&
-            self->ssa.kinds[self->ssa.ir_len - 1] != IRK_END_FUNC &&
-            push_ssa_ir(&self->ssa, IRK_END_FUNC, IRT_FUNC, UINT32_MAX, 0, 0) < 0) {
+        self->instance = -1;
+        if (gen_func(self, i, self->func_nodes->func_name_idx[i]) < 0) {
             return -1;
         }
     }
+
+    // 具体化した型のメソッドを生成する。生成中に具体化が増えることもある
+    for (int k = 0; k < self->instance_len; k++) {
+        for (uint32_t i = 0; i < self->func_nodes->node_len; i++) {
+            if (method_owner(self, i) != self->instances[k].template_idx) {
+                continue;
+            }
+            const char* func = str_table_get(self->func_nodes->func_name_idx[i]);
+            char symbol[512];
+            const int len = snprintf(symbol, sizeof(symbol), "%s%s",
+                str_table_get(self->struct_def_node->name_idx[self->instances[k].struct_idx]),
+                strchr(func, '.'));
+            const int symbol_idx = push_str_table(symbol, (uint32_t)len);
+            self->instance = k;
+            if (symbol_idx < 0 || gen_func(self, i, (NodeIdx)symbol_idx) < 0) {
+                return -1;
+            }
+        }
+    }
+    self->instance = -1;
     return 0;
 }

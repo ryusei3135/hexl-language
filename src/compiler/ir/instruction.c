@@ -251,6 +251,8 @@ void del_IR(struct IR* self) {
     del_struct_def_node(self->struct_def_node);
     free(self->var_table);
     self->var_table = NULL;
+    free(self->instances);
+    self->instances = NULL;
 }
 
 
@@ -283,5 +285,9 @@ int init_IR(struct IR* self, struct Nodes* n, struct Scopes* s, struct FuncNodes
     self->struct_def_node = sn;
     // スコープ内で使うスタックを数える
     self->val_idx_count = 0;
+    self->instances = NULL;
+    self->instance_len = 0;
+    self->instance_cap = 0;
+    self->instance = -1;
     return 0;
 }

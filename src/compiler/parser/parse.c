@@ -12,6 +12,7 @@ int init_parser(struct Parser* self, const struct Tkn* tkns, const size_t tkns_l
     self->tkns_len = tkns_len;
 
     self->idx = 0;
+    self->generic_struct_idx = -1;
     if (init_scopes(&self->scopes) == -1) {
         return -1;
     }

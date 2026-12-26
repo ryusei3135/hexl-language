@@ -51,8 +51,9 @@ static void parse_hole(struct Parser* self, struct Scopes* stmts) {
     append(stmts, (NodeIdx)push_nodes(&self->nodes, NullParam, 0, 0));
 }
 
-// `ret { field: value ... }` 型は関数の戻り値の型から決まる
-static NodeIdx parse_struct_lit(struct Parser* self) {
+// `{ field: value ... }` (current_tknは`{`)
+// `ty_idx`は`Data<int>{}`の型。`ret {}`は関数の戻り値の型から決まるので UINT32_MAX
+NodeIdx parse_struct_lit(struct Parser* self, const NodeIdx ty_idx) {
     expect_tkn(self, TK_LBrace);
     struct Scopes fields;
     if (init_scopes(&fields) == -1) {
@@ -80,7 +81,7 @@ static NodeIdx parse_struct_lit(struct Parser* self) {
     }
     const int list = push_scope_node(self, &fields);
     del_scopes(&fields);
-    return (NodeIdx)push_nodes(&self->nodes, StructLit, (NodeIdx)list, 0);
+    return (NodeIdx)push_nodes(&self->nodes, StructLit, (NodeIdx)list, ty_idx);
 }
 
 // `{}`の中の1項目を読んで`stmts`に追加する
@@ -146,7 +147,7 @@ static void parse_item(struct Parser* self, struct Scopes* stmts, const int top)
 
     NodeIdx val_idx;
     if (!top && self->nodes.kind[ty_idx] == RetTy && token->kind == TK_LBrace) {
-        val_idx = parse_struct_lit(self);
+        val_idx = parse_struct_lit(self, UINT32_MAX);
     } else {
         expect_tkn(self, TK_Equal);
         val_idx = parse_expr_add(self);
