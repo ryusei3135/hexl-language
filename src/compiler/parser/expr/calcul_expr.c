@@ -78,11 +78,14 @@ static NodeIdx parse_expr_val(struct Parser* self) {
                 LOG_ERR("識別子の値がありません");
                 return UINT32_MAX;
             }
-            // `Data<int> { field: value }`
+            // `Data<int> { field: value }` か `func<int>(args)`
             if (self->idx < self->tkns_len && GET_TKN_KIND(self) == TK_LAngleBracket) {
                 const NodeIdx args = parse_generic_args(self);
                 advance_tkn(self);
                 const NodeIdx ty = (NodeIdx)push_nodes(&self->nodes, GenericTy, (NodeIdx)val_idx, args);
+                if (self->idx < self->tkns_len && GET_TKN_KIND(self) == TK_LParen) {
+                    return parse_call_args(self, ty);
+                }
                 return parse_struct_lit(self, ty);
             }
             // `obj:field` `obj:method()` `Struct::func()`
@@ -145,6 +148,24 @@ NodeIdx parse_member(struct Parser* self, const NodeIdx obj_idx, const enum Node
         }
         return member;
     }
+    return parse_call_args(self, member);
+}
+
+NodeIdx parse_generic_call(struct Parser* self, const NodeIdx name_idx) {
+    const NodeIdx type_args = parse_generic_args(self);
+    advance_tkn(self);
+    const NodeIdx callee = (NodeIdx)push_nodes(&self->nodes, GenericTy, name_idx, type_args);
+    const struct Tkn* t = current_tkn(self);
+    TryNull(t);
+    if (t->kind != TK_LParen) {
+        LOG_ERR("`(`がありません %s", TK_NAME[t->kind]);
+        exit(1);
+    }
+    return parse_call_args(self, callee);
+}
+
+NodeIdx parse_call_args(struct Parser* self, const NodeIdx callee) {
+    const struct Tkn* token;
     advance_tkn(self);
 
     // 入れ子の呼び出しがあっても範囲が連続するように、一旦ここに集める
@@ -173,5 +194,5 @@ NodeIdx parse_member(struct Parser* self, const NodeIdx obj_idx, const enum Node
     }
     const int args_node = push_scope_node(self, &args);
     del_scopes(&args);
-    return (NodeIdx)push_nodes(&self->nodes, CallExpr, member, (NodeIdx)args_node);
+    return (NodeIdx)push_nodes(&self->nodes, CallExpr, callee, (NodeIdx)args_node);
 }

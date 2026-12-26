@@ -6,11 +6,14 @@
 
 #define MAX_GENERICS 8
 
-// 型引数を当てはめて作った構造体
+// 型引数を当てはめて作った構造体か関数
 struct Instance {
-    // 作った構造体と、元のジェネリックの構造体の番号
+    // 作った構造体と、元のジェネリックの構造体の番号。関数のときは -1
     int struct_idx;
     int template_idx;
+    // 元のジェネリックの関数の番号と、作った関数の名前。構造体のときは -1 と 0
+    int func_idx;
+    NodeIdx symbol_idx;
     // 型引数の型ノード(TyName)
     NodeIdx args[MAX_GENERICS];
 };
@@ -65,3 +68,5 @@ NodeIdx subst_ty(const struct IR* self, const NodeIdx ty_idx);
 int find_instance(const struct IR* self, const int struct_idx);
 int current_instance_of(const struct IR* self, const int template_idx);
 int resolve_struct_ty(struct IR* self, NodeIdx ty_idx);
+// `func<int>`を具体化して、instancesの中の位置を返す
+int instantiate_func(struct IR* self, const NodeIdx callee_idx);

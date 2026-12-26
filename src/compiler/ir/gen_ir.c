@@ -318,6 +318,9 @@ int gen_ssa_ir(struct IR* self) {
 
     // ジェネリックでない関数を生成する。この中で使われた型が具体化される
     for (uint32_t i = 0; i < self->func_nodes->node_len; i++) {
+        if (self->func_nodes->generics[i] != UINT32_MAX) {
+            continue;
+        }
         const int owner = method_owner(self, i);
         if (owner >= 0 && self->struct_def_node->generic_len[owner] > 0) {
             continue;
@@ -328,8 +331,15 @@ int gen_ssa_ir(struct IR* self) {
         }
     }
 
-    // 具体化した型のメソッドを生成する。生成中に具体化が増えることもある
+    // 具体化した関数と、具体化した型のメソッドを生成する。生成中に具体化が増えることもある
     for (int k = 0; k < self->instance_len; k++) {
+        if (self->instances[k].func_idx >= 0) {
+            self->instance = k;
+            if (gen_func(self, (uint32_t)self->instances[k].func_idx, self->instances[k].symbol_idx) < 0) {
+                return -1;
+            }
+            continue;
+        }
         for (uint32_t i = 0; i < self->func_nodes->node_len; i++) {
             if (method_owner(self, i) != self->instances[k].template_idx) {
                 continue;

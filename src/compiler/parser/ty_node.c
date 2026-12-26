@@ -109,6 +109,16 @@ NodeIdx parse_ty_node(struct Parser* self) {
     if (self->generic_struct_idx >= 0) {
         base_ty_idx = find_struct_generic_ty(self, self->generic_struct_idx, ty_name_idx);
     }
+    // 関数のジェネリックも同じ
+    if (base_ty_idx < 0 && self->fn_generics != NULL) {
+        for (int i = 0; i < self->fn_generics->len; i++) {
+            const NodeIdx node = self->fn_generics->idxs[i];
+            if (strcmp(str_table_get(self->nodes.left[node]), str_table_get(ty_name_idx)) == 0) {
+                base_ty_idx = (int)node;
+                break;
+            }
+        }
+    }
     if (base_ty_idx < 0 && peek_tkn(self) != NULL && peek_tkn(self)->kind == TK_LAngleBracket) {
         advance_tkn(self);
         const NodeIdx args = parse_generic_args(self);

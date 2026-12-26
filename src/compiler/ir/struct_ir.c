@@ -112,10 +112,37 @@ struct Callee {
     int ret_struct;
 };
 
+// 引数と戻り値の型を、呼び出される側の型引数(`instance`)で読む
+static void read_signature(struct IR* self, struct Callee* c, const uint32_t func_idx, const int instance) {
+    const struct Nodes* n = self->nodes;
+    const int caller = self->instance;
+    self->instance = instance;
+    c->ret_ty_idx = self->func_nodes->ret_ty_idx[func_idx];
+    while (n->kind[c->ret_ty_idx] == PubTy) {
+        c->ret_ty_idx = n->left[c->ret_ty_idx];
+    }
+    c->ret_ty_idx = value_ty(self, c->ret_ty_idx);
+    collect(n, self->func_nodes->param_idx[func_idx], c->params, &c->params_len);
+    for (int p = 0; p < c->params_len; p++) {
+        c->param_tys[p] = value_ty(self, n->right[c->params[p]]);
+    }
+    c->has_self = c->params_len > 0 && n->kind[c->param_tys[0]] == NullTy;
+    c->ret_struct = resolve_struct_ty(self, c->ret_ty_idx);
+    self->instance = caller;
+}
+
 // `expected`は戻り値を受け取る構造体(なければ -1)。`Data::new()`の型引数の推論に使う
 static struct Callee find_callee(struct IR* self, const NodeIdx call_idx, const int expected) {
     const struct Nodes* n = self->nodes;
     const NodeIdx member = n->left[call_idx];
+    // `func<int>()`
+    if (n->kind[member] == GenericTy) {
+        struct Callee c = {0};
+        const int instance = instantiate_func(self, member);
+        c.name_idx = self->instances[instance].symbol_idx;
+        read_signature(self, &c, (uint32_t)self->instances[instance].func_idx, instance);
+        return c;
+    }
     const NodeIdx obj = n->left[member];
     // 具体化で文字列テーブルが動くので、コピーしておく
     char method[256];
@@ -174,21 +201,7 @@ static struct Callee find_callee(struct IR* self, const NodeIdx call_idx, const 
             c.name_idx = (NodeIdx)symbol_idx;
         }
 
-        // 引数と戻り値の型は、呼び出される側の型引数で読む
-        const int caller = self->instance;
-        self->instance = instance;
-        c.ret_ty_idx = self->func_nodes->ret_ty_idx[i];
-        while (n->kind[c.ret_ty_idx] == PubTy) {
-            c.ret_ty_idx = n->left[c.ret_ty_idx];
-        }
-        c.ret_ty_idx = value_ty(self, c.ret_ty_idx);
-        collect(n, self->func_nodes->param_idx[i], c.params, &c.params_len);
-        for (int p = 0; p < c.params_len; p++) {
-            c.param_tys[p] = value_ty(self, n->right[c.params[p]]);
-        }
-        c.has_self = c.params_len > 0 && n->kind[c.param_tys[0]] == NullTy;
-        c.ret_struct = resolve_struct_ty(self, c.ret_ty_idx);
-        self->instance = caller;
+        read_signature(self, &c, i, instance);
 
         if (c.has_self && is_path) {
             FAIL("%s はselfを取るので、変数から`:`で呼んでください", name);

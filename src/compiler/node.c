@@ -130,6 +130,7 @@ void del_func_nodes(struct FuncNodes* self) {
     free(self->func_name_idx);
     free(self->param_idx);
     free(self->body_start);
+    free(self->generics);
 }
 
 int init_func_nodes(struct FuncNodes* self) {
@@ -148,8 +149,9 @@ int init_func_nodes(struct FuncNodes* self) {
     }
 
     self->body_start =  MALLOC_NODE_IDX;
+    self->generics = MALLOC_NODE_IDX;
 
-    if (self->body_start == NULL) {
+    if (self->body_start == NULL || self->generics == NULL) {
         del_func_nodes(self);
         return ErrMemAllocFailed;
     }
@@ -196,6 +198,11 @@ int push_func_nodes(
         self->param_idx = param_idx;
         self->ret_ty_idx = ret_ty_idx;
         self->body_start = body_start;
+        REALLOC_NODE_IDX(generics, self->generics);
+        if (generics == NULL) {
+            return ErrMemAllocFailed;
+        }
+        self->generics = generics;
         self->node_cap = new_cap;
     }
     uint32_t idx = self->node_len;
@@ -203,6 +210,7 @@ int push_func_nodes(
     self->param_idx[idx] = p;
     self->body_start[idx] = s;
     self->ret_ty_idx[idx] = ret_ty;
+    self->generics[idx] = UINT32_MAX;
     self->node_len++;
     return 0;
 }

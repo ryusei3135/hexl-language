@@ -101,6 +101,11 @@ static void parse_item(struct Parser* self, struct Scopes* stmts, const int top)
 
     token = next_tkn(self);
     TryNullExit(token);
+    // `func<int>()` 戻り値を使わない呼び出し
+    if (!top && token->kind == TK_LAngleBracket) {
+        append(stmts, parse_generic_call(self, name_idx));
+        return;
+    }
     // `name(...) {...}` は型の呼び出し
     if (token->kind == TK_LParen) {
         parse_call(self, name_idx, stmts);
@@ -115,6 +120,12 @@ static void parse_item(struct Parser* self, struct Scopes* stmts, const int top)
     expect_tkn(self, TK_Colon);
     token = current_tkn(self);
     TryNullExit(token);
+
+    // `name: <T>...` はジェネリックの定義
+    if (top && token->kind == TK_LAngleBracket) {
+        parse_generic_def(self, name_idx);
+        return;
+    }
 
     // `name: {` はスコープ型
     if (token->kind == TK_LBrace) {

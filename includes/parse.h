@@ -24,6 +24,8 @@ struct Parser {
     struct StructDefNodes struct_nodes;
     // パース中の構造体のidx。構造体の外では -1
     int generic_struct_idx;
+    // パース中の関数のジェネリックのノード。関数の外では NULL
+    const struct Scopes* fn_generics;
 };
 
 

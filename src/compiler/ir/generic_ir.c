@@ -50,6 +50,83 @@ static uint32_t arg_size(const struct IR* self, const NodeIdx ty_idx) {
     FAIL("型引数はchar, int, i64だけです");
 }
 
+static struct Instance* new_instance(struct IR* self) {
+    if (self->instance_len >= self->instance_cap) {
+        const int new_cap = self->instance_cap + INIT_MALLOC_MEM_LEN;
+        struct Instance* tmp = realloc(self->instances, sizeof(*tmp) * (size_t)new_cap);
+        if (tmp == NULL) {
+            FAIL("メモリの確保に失敗しました");
+        }
+        self->instances = tmp;
+        self->instance_cap = new_cap;
+    }
+    struct Instance* instance = &self->instances[self->instance_len++];
+    *instance = (struct Instance){.struct_idx = -1, .template_idx = -1, .func_idx = -1};
+    return instance;
+}
+
+// 型引数のScopeNodeを読み、今の型引数を当てはめて`args`に入れる
+static uint32_t read_type_args(const struct IR* self, const NodeIdx list, const uint32_t expected,
+    const char* name, NodeIdx* args) {
+    const struct Nodes* nodes = self->nodes;
+    const uint32_t len = nodes->right[list];
+    if (len != expected || len > MAX_GENERICS) {
+        FAIL("型引数の数が違います: %s", name);
+    }
+    for (uint32_t i = 0; i < len; i++) {
+        args[i] = subst_ty(self, self->scopes->idxs[nodes->left[list] + i]);
+        arg_size(self, args[i]);
+    }
+    return len;
+}
+
+int instantiate_func(struct IR* self, const NodeIdx callee_idx) {
+    const struct Nodes* nodes = self->nodes;
+    const struct FuncNodes* funcs = self->func_nodes;
+    const char* name = str_table_get(nodes->left[callee_idx]);
+
+    int func_idx = -1;
+    for (uint32_t i = 0; i < funcs->node_len; i++) {
+        if (funcs->generics[i] != UINT32_MAX &&
+            strcmp(str_table_get(funcs->func_name_idx[i]), name) == 0) {
+            func_idx = (int)i;
+            break;
+        }
+    }
+    if (func_idx < 0) {
+        FAIL("ジェネリックの関数がありません: %s", name);
+    }
+
+    NodeIdx args[MAX_GENERICS];
+    const uint32_t len = read_type_args(self, nodes->right[callee_idx],
+        nodes->right[funcs->generics[func_idx]], name, args);
+
+    char symbol[256];
+    int n = snprintf(symbol, sizeof(symbol), "%s", name);
+    for (uint32_t i = 0; i < len && n >= 0 && n < (int)sizeof(symbol); i++) {
+        n += snprintf(symbol + n, sizeof(symbol) - (size_t)n, "$%s", str_table_get(nodes->left[args[i]]));
+    }
+    if (n < 0 || n >= (int)sizeof(symbol)) {
+        FAIL("名前が長すぎます");
+    }
+    for (int i = 0; i < self->instance_len; i++) {
+        if (self->instances[i].func_idx >= 0 &&
+            strcmp(str_table_get(self->instances[i].symbol_idx), symbol) == 0) {
+            return i;
+        }
+    }
+
+    const int symbol_idx = push_str_table(symbol, (uint32_t)n);
+    if (symbol_idx < 0) {
+        FAIL("メモリの確保に失敗しました");
+    }
+    struct Instance* instance = new_instance(self);
+    instance->func_idx = func_idx;
+    instance->symbol_idx = (NodeIdx)symbol_idx;
+    memcpy(instance->args, args, sizeof(*args) * len);
+    return self->instance_len - 1;
+}
+
 // `template_idx`を`args`で具体化する。作成済みならそれを返す
 static int instantiate(struct IR* self, const int template_idx, const NodeIdx* args, const uint32_t len) {
     struct StructDefNodes* sn = self->struct_def_node;
@@ -71,16 +148,6 @@ static int instantiate(struct IR* self, const int template_idx, const NodeIdx* a
         return found;
     }
 
-    if (self->instance_len >= self->instance_cap) {
-        const int new_cap = self->instance_cap + INIT_MALLOC_MEM_LEN;
-        struct Instance* tmp = realloc(self->instances, sizeof(*tmp) * (size_t)new_cap);
-        if (tmp == NULL) {
-            FAIL("メモリの確保に失敗しました");
-        }
-        self->instances = tmp;
-        self->instance_cap = new_cap;
-    }
-
     const int struct_idx = make_new_struct(sn, (NodeIdx)name_idx);
     if (struct_idx < 0) {
         FAIL("構造体の具体化に失敗しました: %s", name);
@@ -99,7 +166,7 @@ static int instantiate(struct IR* self, const int template_idx, const NodeIdx* a
     }
     pad_struct(sn, struct_idx);
 
-    struct Instance* instance = &self->instances[self->instance_len++];
+    struct Instance* instance = new_instance(self);
     instance->struct_idx = struct_idx;
     instance->template_idx = template_idx;
     memcpy(instance->args, args, sizeof(*args) * len);
@@ -135,15 +202,8 @@ int resolve_struct_ty(struct IR* self, NodeIdx ty_idx) {
     if (def < 0 || sn->generic_len[def] == 0) {
         FAIL("ジェネリックの構造体ではありません: %s", str_table_get(nodes->left[ty_idx]));
     }
-    const NodeIdx list = nodes->right[ty_idx];
-    const uint32_t len = nodes->right[list];
-    if (len != sn->generic_len[def] || len > MAX_GENERICS) {
-        FAIL("型引数の数が違います: %s", str_table_get(nodes->left[ty_idx]));
-    }
     NodeIdx args[MAX_GENERICS];
-    for (uint32_t i = 0; i < len; i++) {
-        args[i] = subst_ty(self, self->scopes->idxs[nodes->left[list] + i]);
-        arg_size(self, args[i]);
-    }
+    const uint32_t len = read_type_args(self, nodes->right[ty_idx], sn->generic_len[def],
+        str_table_get(nodes->left[ty_idx]), args);
     return instantiate(self, def, args, len);
 }

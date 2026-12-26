@@ -74,6 +74,8 @@ struct FuncNodes {
     // body
     // nodeの種類でleftにstart, righrにendがあるから一つで十分
     NodeIdx* body_start;
+    // ジェネリックの関数ならGenericノードを並べたScopeNode、違えば UINT32_MAX
+    NodeIdx* generics;
 
     uint32_t node_len;
     uint32_t node_cap;

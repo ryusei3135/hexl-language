@@ -5,6 +5,11 @@
 
 NodeIdx parse_expr_add(struct Parser* self);
 
+// `(args)`を読んで`callee`の呼び出し(CallExpr)を作る (current_tknは`(`)
+NodeIdx parse_call_args(struct Parser* self, const NodeIdx callee);
+// `name<int, ..>(args)` (current_tknは`<`)
+NodeIdx parse_generic_call(struct Parser* self, const NodeIdx name_idx);
+
 NodeIdx parse_member(struct Parser* self, const NodeIdx obj_idx, const enum NodeKind kind);
 
 // scope.c
@@ -16,6 +21,8 @@ void parse_scope_ty(struct Parser* self, const NodeIdx name_idx, struct Scopes* 
 int parse_param_body(struct Parser* self, const NodeIdx name_idx, const NodeIdx param_idx);
 
 // def_node.c
+// `name: <T, ..>struct {..}` か `name: <T, ..>型 (args) {..}` (current_tknは`<`)
+void parse_generic_def(struct Parser* self, const NodeIdx name_idx);
 void make_param_node(struct Parser* self, const NodeIdx def_name_idx, const NodeIdx ret_ty_idx);
 
 // EOFならコンパイルエラー
