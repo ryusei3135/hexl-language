@@ -19,6 +19,8 @@ enum TknKind {
     TK_Comma,
     TK_LBracket,
     TK_RBracket,
+    TK_LAngleBracket,
+    TK_RAngleBracket,
 
     TK_OWNER,
     TK_CONTR,
@@ -31,6 +33,7 @@ static const char *const TK_NAME[] = {
     "StrLiteral", "NumLiteral", "Ident", "LParen", "RParen",
     "Colon", "LBrace", "RBrace", "Asterisk", "Plus", "Minus", 
     "Equal", "Slash", "Comma", "LBracket", "RBracket", 
+    "l angle bracket", "r angle bracket",
     
     "owner", "contr", "ColonColon"
 };

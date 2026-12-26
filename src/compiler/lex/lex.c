@@ -119,6 +119,8 @@ static int resolve_symbol_chr(const char chr, enum TknKind* out) {
         case ',': *out = TK_Comma; return 1;
         case '[': *out = TK_LBracket; return 1;
         case ']': *out = TK_RBracket; return 1;
+        case '<': *out = TK_LAngleBracket; return 1;
+        case '>': *out = TK_RAngleBracket; return 1;
         default:  return 0;
     }
 }
