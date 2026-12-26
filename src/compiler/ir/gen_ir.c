@@ -44,7 +44,7 @@ int gen_expr(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx, Node
             return gen_value_call(self, ty_idx, node_idx, out_value);
         case Var:
             const int var_slot = find_var(self->var_table, nodes->left[node_idx]);
-            if (var_slot >= 0 && self->var_table->var_struct[var_slot] != NULL) {
+            if (var_slot >= 0 && self->var_table->var_struct[var_slot] >= 0) {
                 LOG_ERR("構造体はここでは値として使えません: %s", str_table_get(nodes->left[node_idx]));
                 return -1;
             }
@@ -267,7 +267,7 @@ int gen_ssa_ir(struct IR* self) {
         // 変数は関数ごとに独立
         self->var_table->len = 0;
         self->count_stack_size = 0;
-        self->ret_struct = NULL;
+        self->ret_struct = -1;
         // ラベルを生成
         const uint32_t label_idx = self->ssa.ir_len;
         if (push_ssa_ir(&self->ssa, IRK_Label, IRT_FUNC, 0, self->func_nodes->func_name_idx[i], 0) == -1) {

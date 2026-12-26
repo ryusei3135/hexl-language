@@ -39,7 +39,7 @@ int push_var_info(struct VarTable* self, const NodeIdx name_idx, const NodeIdx d
             return ErrMemAllocFailed;
         }
 
-        const struct StructDef** tmp_struct =
+        int* tmp_struct =
             realloc(self->var_struct, sizeof(*tmp_struct) * (size_t)new_cap);
         if (tmp_struct == NULL) {
             return ErrMemAllocFailed;
@@ -53,13 +53,13 @@ int push_var_info(struct VarTable* self, const NodeIdx name_idx, const NodeIdx d
 
     self->var_def_idx[self->len] = def_idx;
     self->var_name_idx[self->len] = name_idx;
-    self->var_struct[self->len] = NULL;
+    self->var_struct[self->len] = -1;
     self->len++;
     return 0;
 }
 
 int push_struct_var(struct VarTable* self, const NodeIdx name_idx,
-    const struct StructDef* def, const uint32_t base) {
+    const int def, const uint32_t base) {
     const int r = push_var_info(self, name_idx, base);
     if (r == 0) {
         self->var_struct[self->len - 1] = def;

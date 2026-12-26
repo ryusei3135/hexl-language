@@ -248,18 +248,20 @@ void del_IR(struct IR* self) {
     del_scopes(self->scopes);
     del_func_nodes(self->func_nodes);
     del_var_table(self->var_table);
+    del_struct_def_node(self->struct_def_node);
     free(self->var_table);
     self->var_table = NULL;
 }
 
 
-int init_IR(struct IR* self, struct Nodes* n, struct Scopes* s, struct FuncNodes* f) {
+int init_IR(struct IR* self, struct Nodes* n, struct Scopes* s, struct FuncNodes* f, struct StructDefNodes* sn) {
     // 確保が失敗した場合、パーサーで作成したメモリをすべて解放する
     // だがパーサー本体は海保しない
     if (init_instructions(&self->ssa) == ErrMemAllocFailed) {
         del_nodes(n);
         del_scopes(s);
         del_func_nodes(f);
+        del_struct_def_node(sn);
         return ErrMemAllocFailed;
     }
 
@@ -272,11 +274,13 @@ int init_IR(struct IR* self, struct Nodes* n, struct Scopes* s, struct FuncNodes
         del_nodes(n);
         del_scopes(s);
         del_func_nodes(f);
+        del_struct_def_node(sn);
         return ErrMemAllocFailed;
     }
     self->nodes = n;
     self->scopes = s;
     self->func_nodes = f;
+    self->struct_def_node = sn;
     // スコープ内で使うスタックを数える
     self->val_idx_count = 0;
     return 0;

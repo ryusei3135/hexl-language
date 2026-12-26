@@ -41,24 +41,30 @@ static enum InstructionType scalar_ty(const struct IR* self, NodeIdx ty_idx) {
     return ty;
 }
 
-// 型が構造体ならその定義、違えば NULL
-static const struct StructDef* struct_of(const struct IR* self, NodeIdx ty_idx) {
+// 型が構造体ならその番号、違えば -1
+static int struct_of(const struct IR* self, NodeIdx ty_idx) {
     if (self->nodes->kind[ty_idx] == MemStack) {
         ty_idx = self->nodes->left[ty_idx];
     }
     if (self->nodes->kind[ty_idx] != TyName) {
-        return NULL;
+        return -1;
     }
-    return find_struct(str_table_get(self->nodes->left[ty_idx]));
+    return find_struct(self->struct_def_node, self->nodes->left[ty_idx]);
 }
 
-static const struct StructField* find_field(const struct StructDef* def, const NodeIdx name_idx) {
-    for (int i = 0; i < def->field_len; i++) {
-        if (strcmp(str_table_get(def->fields[i].name_idx), str_table_get(name_idx)) == 0) {
-            return &def->fields[i];
+static const char* struct_name(const struct IR* self, const int def) {
+    return str_table_get(self->struct_def_node->name_idx[def]);
+}
+
+// フィールドの番号を返す
+static int find_field(const struct IR* self, const int def, const NodeIdx name_idx) {
+    const struct StructDefNodes* sn = self->struct_def_node;
+    for (int i = 0; i < sn->field_len[def]; i++) {
+        if (strcmp(str_table_get(sn->fields[def][i].name_idx), str_table_get(name_idx)) == 0) {
+            return i;
         }
     }
-    FAIL("%s にフィールドがありません: %s", str_table_get(def->name_idx), str_table_get(name_idx));
+    FAIL("%s にフィールドがありません: %s", struct_name(self, def), str_table_get(name_idx));
 }
 
 static NodeIdx load(struct IR* self, const enum InstructionType ty, const uint32_t base, const uint32_t offset) {
@@ -70,11 +76,12 @@ static NodeIdx load(struct IR* self, const enum InstructionType ty, const uint32
 int gen_field_get(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx* out_value) {
     const NodeIdx obj = self->nodes->left[node_idx];
     const int slot = find_var(self->var_table, obj);
-    if (slot < 0 || self->var_table->var_struct[slot] == NULL) {
+    if (slot < 0 || self->var_table->var_struct[slot] < 0) {
         FAIL("構造体の変数ではありません: %s", str_table_get(obj));
     }
-    const struct StructField* field =
-        find_field(self->var_table->var_struct[slot], self->nodes->right[node_idx]);
+    const int def = self->var_table->var_struct[slot];
+    const int f = find_field(self, def, self->nodes->right[node_idx]);
+    const struct StructField* field = &self->struct_def_node->fields[def][f];
     const enum InstructionType ty = scalar_ty(self, field->ty_idx);
     if (ty != scalar_ty(self, ty_idx)) {
         FAIL("フィールドの型が式の型と違います: %s", str_table_get(field->name_idx));
@@ -104,7 +111,8 @@ struct Callee {
     int has_self;
     // selfとして渡すオブジェクト
     uint32_t self_base;
-    const struct StructDef* ret_struct;
+    // 戻り値が構造体ならその番号、違えば -1
+    int ret_struct;
 };
 
 static struct Callee find_callee(const struct IR* self, const NodeIdx call_idx) {
@@ -116,10 +124,10 @@ static struct Callee find_callee(const struct IR* self, const NodeIdx call_idx) 
     struct Callee c = {0};
     // `Struct::func()` はselfなし、`var:method()` はselfあり
     const int is_path = n->kind[member] == PathGet;
-    const struct StructDef* def = NULL;
+    int def = -1;
     if (is_path) {
-        def = find_struct(str_table_get(obj));
-        if (def == NULL) {
+        def = find_struct(self->struct_def_node, obj);
+        if (def < 0) {
             FAIL("structではありません: %s", str_table_get(obj));
         }
     } else {
@@ -127,8 +135,8 @@ static struct Callee find_callee(const struct IR* self, const NodeIdx call_idx) 
         if (slot >= 0) {
             def = self->var_table->var_struct[slot];
         }
-        if (def == NULL) {
-            if (find_struct(str_table_get(obj)) != NULL) {
+        if (def < 0) {
+            if (find_struct(self->struct_def_node, obj) >= 0) {
                 FAIL("selfを取らない関数は`%s::%s()`で呼んでください", str_table_get(obj), method);
             }
             FAIL("構造体の変数ではありません: %s", str_table_get(obj));
@@ -137,7 +145,7 @@ static struct Callee find_callee(const struct IR* self, const NodeIdx call_idx) 
     }
 
     char name[256];
-    snprintf(name, sizeof(name), "%s.%s", str_table_get(def->name_idx), method);
+    snprintf(name, sizeof(name), "%s.%s", struct_name(self, def), method);
     for (uint32_t i = 0; i < self->func_nodes->node_len; i++) {
         if (strcmp(str_table_get(self->func_nodes->func_name_idx[i]), name) != 0) {
             continue;
@@ -154,7 +162,7 @@ static struct Callee find_callee(const struct IR* self, const NodeIdx call_idx) 
             FAIL("%s はselfを取るので、変数から`:`で呼んでください", name);
         }
         if (!c.has_self && !is_path) {
-            FAIL("%s は`%s::%s()`で呼んでください", name, str_table_get(def->name_idx), method);
+            FAIL("%s は`%s::%s()`で呼んでください", name, struct_name(self, def), method);
         }
         return c;
     }
@@ -170,7 +178,7 @@ static NodeIdx gen_call_ir(struct IR* self, const NodeIdx call_idx, const struct
     if (argc != c->params_len - first) {
         FAIL("引数の数が違います: %s", str_table_get(c->name_idx));
     }
-    const int total = c->params_len + (c->ret_struct != NULL);
+    const int total = c->params_len + (c->ret_struct >= 0);
     if (total > MAX_ARGS) {
         FAIL("引数は%d個までです", MAX_ARGS);
     }
@@ -185,7 +193,7 @@ static NodeIdx gen_call_ir(struct IR* self, const NodeIdx call_idx, const struct
         }
     }
 
-    if (c->ret_struct != NULL) {
+    if (c->ret_struct >= 0) {
         emit(self, IRK_ArgAddr, IRT_I64, UINT32_MAX, dest, 0);
     }
     if (c->has_self) {
@@ -197,7 +205,7 @@ static NodeIdx gen_call_ir(struct IR* self, const NodeIdx call_idx, const struct
 
     NodeIdx result = UINT32_MAX;
     enum InstructionType ty = IRT_FUNC;
-    if (c->ret_struct == NULL && n->kind[c->ret_ty_idx] != NullTy) {
+    if (c->ret_struct < 0 && n->kind[c->ret_ty_idx] != NullTy) {
         ty = scalar_ty(self, c->ret_ty_idx);
         result = self->val_idx_count++;
     }
@@ -207,7 +215,7 @@ static NodeIdx gen_call_ir(struct IR* self, const NodeIdx call_idx, const struct
 
 int gen_value_call(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx* out_value) {
     const struct Callee c = find_callee(self, node_idx);
-    if (c.ret_struct != NULL || self->nodes->kind[c.ret_ty_idx] == NullTy ||
+    if (c.ret_struct >= 0 || self->nodes->kind[c.ret_ty_idx] == NullTy ||
         scalar_ty(self, c.ret_ty_idx) != scalar_ty(self, ty_idx)) {
         FAIL("戻り値の型が式の型と違います: %s", str_table_get(c.name_idx));
     }
@@ -217,14 +225,16 @@ int gen_value_call(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx
 
 int gen_stmt_call(struct IR* self, const NodeIdx node_idx) {
     const struct Callee c = find_callee(self, node_idx);
-    const uint32_t dest = c.ret_struct != NULL ? alloc_object(self, c.ret_struct->size) : 0;
+    const uint32_t dest = c.ret_struct >= 0 ? alloc_object(self, self->struct_def_node->size[c.ret_struct]) : 0;
     gen_call_ir(self, node_idx, &c, dest);
     return 0;
 }
 
 // 構造体の値を`dest`に書き込む
-static void gen_struct_value(struct IR* self, const struct StructDef* def, const NodeIdx expr, const uint32_t dest) {
+static void gen_struct_value(struct IR* self, const int def, const NodeIdx expr, const uint32_t dest) {
     const struct Nodes* n = self->nodes;
+    const struct StructField* fields = self->struct_def_node->fields[def];
+    const int field_len = self->struct_def_node->field_len[def];
     NodeIdx values[MAX_FIELDS];
 
     switch (n->kind[expr]) {
@@ -233,8 +243,8 @@ static void gen_struct_value(struct IR* self, const struct StructDef* def, const
             int done[MAX_FIELDS] = {0};
             for (NodeIdx i = 0; i < n->right[list]; i++) {
                 const NodeIdx init = self->scopes->idxs[n->left[list] + i];
-                const struct StructField* field = find_field(def, n->left[init]);
-                const int f = (int)(field - def->fields);
+                const int f = find_field(self, def, n->left[init]);
+                const struct StructField* field = &fields[f];
                 if (done[f]) {
                     FAIL("フィールドが2回指定されています: %s", str_table_get(field->name_idx));
                 }
@@ -243,9 +253,9 @@ static void gen_struct_value(struct IR* self, const struct StructDef* def, const
                     exit(1);
                 }
             }
-            for (int f = 0; f < def->field_len; f++) {
+            for (int f = 0; f < field_len; f++) {
                 if (!done[f]) {
-                    FAIL("フィールドが指定されていません: %s", str_table_get(def->fields[f].name_idx));
+                    FAIL("フィールドが指定されていません: %s", str_table_get(fields[f].name_idx));
                 }
             }
             break;
@@ -256,8 +266,8 @@ static void gen_struct_value(struct IR* self, const struct StructDef* def, const
                 FAIL("構造体の型が違います: %s", str_table_get(n->left[expr]));
             }
             const uint32_t src = self->var_table->var_def_idx[slot];
-            for (int f = 0; f < def->field_len; f++) {
-                values[f] = load(self, scalar_ty(self, def->fields[f].ty_idx), src, def->fields[f].offset);
+            for (int f = 0; f < field_len; f++) {
+                values[f] = load(self, scalar_ty(self, fields[f].ty_idx), src, fields[f].offset);
             }
             break;
         }
@@ -270,11 +280,11 @@ static void gen_struct_value(struct IR* self, const struct StructDef* def, const
             return;
         }
         default:
-            FAIL("構造体 %s の値が必要です", str_table_get(def->name_idx));
+            FAIL("構造体 %s の値が必要です", struct_name(self, def));
     }
 
-    for (int f = 0; f < def->field_len; f++) {
-        emit(self, IRK_Store, scalar_ty(self, def->fields[f].ty_idx), dest, def->fields[f].offset, values[f]);
+    for (int f = 0; f < field_len; f++) {
+        emit(self, IRK_Store, scalar_ty(self, fields[f].ty_idx), dest, fields[f].offset, values[f]);
     }
 }
 
@@ -283,7 +293,7 @@ int gen_struct_def(struct IR* self, const NodeIdx def_var_idx, const NodeIdx val
     const NodeIdx ty_idx = n->right[def_var_idx];
 
     if (n->kind[ty_idx] == RetTy) {
-        if (self->ret_struct == NULL) {
+        if (self->ret_struct < 0) {
             if (n->kind[value_idx] == StructLit) {
                 FAIL("`ret {}`は構造体を返す関数でだけ使えます");
             }
@@ -294,11 +304,11 @@ int gen_struct_def(struct IR* self, const NodeIdx def_var_idx, const NodeIdx val
         return 1;
     }
 
-    const struct StructDef* def = struct_of(self, ty_idx);
-    if (def == NULL) {
+    const int def = struct_of(self, ty_idx);
+    if (def < 0) {
         return 0;
     }
-    const uint32_t base = alloc_object(self, def->size);
+    const uint32_t base = alloc_object(self, self->struct_def_node->size[def]);
     gen_struct_value(self, def, value_idx, base);
     if (push_struct_var(self->var_table, n->left[def_var_idx], def, base) == ErrMemAllocFailed) {
         return ErrMemAllocFailed;
@@ -313,7 +323,7 @@ int gen_params(struct IR* self, const uint32_t func_idx, const NodeIdx ret_ty_id
     collect(n, self->func_nodes->param_idx[func_idx], params, &len);
 
     self->ret_struct = struct_of(self, ret_ty_idx);
-    const int hidden = self->ret_struct != NULL;
+    const int hidden = self->ret_struct >= 0;
     if (len + hidden > MAX_ARGS) {
         FAIL("引数は%d個までです", MAX_ARGS);
     }
@@ -337,7 +347,12 @@ int gen_params(struct IR* self, const uint32_t func_idx, const NodeIdx ret_ty_id
             const char* func = str_table_get(self->func_nodes->func_name_idx[func_idx]);
             char owner[256];
             snprintf(owner, sizeof(owner), "%.*s", (int)strcspn(func, "."), func);
-            r = push_struct_var(self->var_table, name, find_struct(owner), slots[i + hidden] | IR_INDIRECT);
+            const int owner_name = push_str_table(owner, (uint32_t)strlen(owner));
+            if (owner_name < 0) {
+                return ErrMemAllocFailed;
+            }
+            const int def = find_struct(self->struct_def_node, (NodeIdx)owner_name);
+            r = push_struct_var(self->var_table, name, def, slots[i + hidden] | IR_INDIRECT);
         } else {
             const NodeIdx val = load(self, scalar_ty(self, ty_idx), slots[i + hidden], 0);
             r = push_var_info(self->var_table, name, val);

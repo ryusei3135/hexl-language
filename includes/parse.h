@@ -21,6 +21,7 @@ struct Parser {
     struct Nodes nodes;
     struct Scopes scopes;
     struct FuncNodes func_nodes;
+    struct StructDefNodes struct_nodes;
 };
 
 

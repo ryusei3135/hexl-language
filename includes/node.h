@@ -116,14 +116,24 @@ struct StructField {
     uint32_t size;
 };
 
-struct StructDef {
-    NodeIdx name_idx;
-    struct StructField fields[MAX_FIELDS];
-    int field_len;
+struct StructDefNodes {
+    NodeIdx* name_idx;
+    // 構造体のフィールドの情報
+    struct StructField** fields;
+    int* field_cap;
+    int* field_len;
+    // ジェネリックの情報
+    uint32_t** generic_idx;
+    uint32_t* generic_len;
+    uint32_t* generic_cap;
     // アライメント込みのバイトサイズ
-    uint32_t size;
+    uint32_t* size;
+
+    int len;
+    int cap;
 };
 
-struct StructDef* add_struct(const NodeIdx name_idx);
-// なければ NULL
-struct StructDef* find_struct(const char* name);
+
+void del_struct_def_node(struct StructDefNodes* self);
+// 構造体の番号を返す。なければ -1
+int find_struct(const struct StructDefNodes* self, const NodeIdx name_idx);

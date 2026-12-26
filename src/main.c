@@ -40,7 +40,14 @@ static int run(const char* src, size_t len) {
 
     struct IR ir;
     // irを初期化 IRの処理が終わるまで、nodeなどのメモリは解放してはいけない
-    int r = init_IR(&ir, &parser_data.nodes, &parser_data.scopes, &parser_data.func_nodes);
+    int r = init_IR(
+        &ir, 
+        &parser_data.nodes, 
+        &parser_data.scopes, 
+        &parser_data.func_nodes,
+        &parser_data.struct_nodes
+    );
+    
     if (r == -1) {
         lex_del();
         del_str_table();

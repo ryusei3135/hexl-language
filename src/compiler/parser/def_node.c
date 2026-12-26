@@ -6,6 +6,7 @@
 #include "parse.h"
 #include "tkn.h"
 #include "expr/expr.h"
+#include "node/node_mem.h"
 
 
 static NodeIdx make_null_param_node(struct Parser* self) {
@@ -176,36 +177,10 @@ static NodeIdx parse_method_params(struct Parser* self) {
     return tree < 0 ? make_null_param_node(self) : (NodeIdx)tree;
 }
 
-static void add_field(struct Parser* self, struct StructDef* def, const NodeIdx name, const NodeIdx ty) {
-    uint32_t size = 0;
-    if (self->nodes.kind[ty] == TyName) {
-        const char* t = str_table_get(self->nodes.left[ty]);
-        if (strcmp(t, "char") == 0) size = 1;
-        if (strcmp(t, "int") == 0) size = 4;
-        if (strcmp(t, "i64") == 0) size = 8;
-    }
-    if (size == 0) {
-        LOG_ERR("フィールドの型はchar, int, i64だけです: %s", str_table_get(name));
-        exit(1);
-    }
-    for (int i = 0; i < def->field_len; i++) {
-        if (strcmp(str_table_get(def->fields[i].name_idx), str_table_get(name)) == 0) {
-            LOG_ERR("フィールドが重複しています: %s", str_table_get(name));
-            exit(1);
-        }
-    }
-    if (def->field_len >= MAX_FIELDS) {
-        LOG_ERR("フィールドが多すぎます");
-        exit(1);
-    }
-    const uint32_t offset = (def->size + size - 1) / size * size;
-    def->fields[def->field_len++] = (struct StructField){name, ty, offset, size};
-    def->size = offset + size;
-}
-
 // `name: struct { ... }` (current_tknは`{`)
 static void parse_struct(struct Parser* self, const NodeIdx struct_name) {
-    struct StructDef* def = add_struct(struct_name);
+    const int struct_idx = make_new_struct(&self->struct_nodes, struct_name);
+
     expect_kind(self, TK_LBrace);
     for (;;) {
         const struct Tkn* t = current_tkn(self);
@@ -231,7 +206,7 @@ static void parse_struct(struct Parser* self, const NodeIdx struct_name) {
         }
         TryNull(current_tkn(self));
         if (GET_TKN_KIND(self) != TK_LParen && GET_TKN_KIND(self) != TK_LBrace) {
-            add_field(self, def, name, ty);
+            add_struct_field(self, struct_idx, name, ty);
             continue;
         }
 
@@ -249,12 +224,8 @@ static void parse_struct(struct Parser* self, const NodeIdx struct_name) {
         const int body = parse_scope_expr(self);
         push_func_nodes(&self->func_nodes, (NodeIdx)func_name, params, (NodeIdx)body, ty);
     }
-    // 末尾のパディング
-    uint32_t align = 1;
-    for (int i = 0; i < def->field_len; i++) {
-        if (def->fields[i].size > align) align = def->fields[i].size;
-    }
-    def->size = (def->size + align - 1) / align * align;
+    
+    make_struct_padding(self, struct_idx);
 }
 
 // 呼び出し元では、必ずトークンが TK_Identでなければいけない

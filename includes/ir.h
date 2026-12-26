@@ -12,19 +12,20 @@ struct IR {
     struct FuncNodes* func_nodes;
     // ir/def_tables/def_var.hで定義
     struct VarTable* var_table;
+    struct StructDefNodes* struct_def_node;
 
     uint32_t val_idx_count;
     // 関数内の構造体などに使うバイト数
     uint32_t count_stack_size;
-    // 構造体を返す関数の、戻り値の書き込み先
-    const struct StructDef* ret_struct;
+    // 構造体を返す関数の、構造体の番号(なければ -1)と戻り値の書き込み先
+    int ret_struct;
     uint32_t sret_slot;
 };
 
 
 // ここで、パーサーで作った情報はすべて解放する
 void del_IR(struct IR* ir);
-int init_IR(struct IR* ir, struct Nodes* n, struct Scopes* s, struct FuncNodes* f);
+int init_IR(struct IR* ir, struct Nodes* n, struct Scopes* s, struct FuncNodes* f, struct StructDefNodes* sn);
 int gen_ssa_ir(struct IR* ir);
 int make_new_stack_frame(struct Instructions* self);
 int push_global_def(struct Instructions* self, const NodeIdx def_idx);

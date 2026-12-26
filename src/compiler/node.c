@@ -231,25 +231,25 @@ const char* get_node_kind_txt(const enum NodeKind kind) {
 }
 
 // struct の定義の表
-static struct StructDef structs[MAX_STRUCTS];
-static int structs_len = 0;
+// static struct StructDef structs[MAX_STRUCTS];
+// static int structs_len = 0;
 
-struct StructDef* find_struct(const char* name) {
-    for (int i = 0; i < structs_len; i++) {
-        if (strcmp(str_table_get(structs[i].name_idx), name) == 0) {
-            return &structs[i];
-        }
-    }
-    return NULL;
-}
+// struct StructDef* find_struct(const char* name) {
+//     for (int i = 0; i < structs_len; i++) {
+//         if (strcmp(str_table_get(structs[i].name_idx), name) == 0) {
+//             return &structs[i];
+//         }
+//     }
+//     return NULL;
+// }
 
-struct StructDef* add_struct(const NodeIdx name_idx) {
-    if (structs_len >= MAX_STRUCTS || find_struct(str_table_get(name_idx)) != NULL) {
-        LOG_ERR("structを追加できません(重複か上限): %s", str_table_get(name_idx));
-        exit(1);
-    }
-    struct StructDef* s = &structs[structs_len++];
-    memset(s, 0, sizeof(*s));
-    s->name_idx = name_idx;
-    return s;
-}
+// struct StructDef* add_struct(const NodeIdx name_idx) {
+//     if (structs_len >= MAX_STRUCTS || find_struct(str_table_get(name_idx)) != NULL) {
+//         LOG_ERR("structを追加できません(重複か上限): %s", str_table_get(name_idx));
+//         exit(1);
+//     }
+//     struct StructDef* s = &structs[structs_len++];
+//     memset(s, 0, sizeof(*s));
+//     s->name_idx = name_idx;
+//     return s;
+// }

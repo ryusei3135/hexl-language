@@ -3,6 +3,7 @@
 #include "parse.h"
 
 #include "expr/expr.h"
+#include "node/node_mem.h"
 
 
 
@@ -18,6 +19,9 @@ int init_parser(struct Parser* self, const struct Tkn* tkns, const size_t tkns_l
         return -1;
     }
     if (init_func_nodes(&self->func_nodes) == -1) {
+        return -1;
+    }
+    if (init_struct_def_node(&self->struct_nodes) == -1) {
         return -1;
     }
     return 0;
