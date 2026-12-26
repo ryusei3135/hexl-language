@@ -1,17 +1,6 @@
 #include "node_mem.h"
 
 
-// 構造体のジェネリックの初期化
-static int init_generic_node(struct StructDefNodes* self) {
-    self->generic_idx = (uint32_t**)calloc(INIT_MALLOC_MEM_LEN, sizeof(uint32_t*));
-    self->generic_cap = (uint32_t*)calloc(INIT_MALLOC_MEM_LEN, sizeof(uint32_t));
-    self->generic_len = (uint32_t*)calloc(INIT_MALLOC_MEM_LEN, sizeof(uint32_t));
-    if (self->generic_idx == NULL || self->generic_cap == NULL || self->generic_len == NULL) {
-        return ErrMemAllocFailed;
-    }
-
-    return 0;
-}
 
 // 構造体のフィールドの初期化
 static int init_struct_field_node(struct StructDefNodes* self) {
