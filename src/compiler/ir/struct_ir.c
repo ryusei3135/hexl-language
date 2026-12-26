@@ -59,7 +59,7 @@ static const char* struct_name(const struct IR* self, const int def) {
 // フィールドの番号を返す
 static int find_field(const struct IR* self, const int def, const NodeIdx name_idx) {
     const struct StructDefNodes* sn = self->struct_def_node;
-    for (int i = 0; i < sn->field_len[def]; i++) {
+    for (NodeIdx i = 0; i < sn->field_len[def]; i++) {
         if (strcmp(str_table_get(sn->fields[def][i].name_idx), str_table_get(name_idx)) == 0) {
             return i;
         }

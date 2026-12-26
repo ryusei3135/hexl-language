@@ -120,8 +120,8 @@ struct StructDefNodes {
     NodeIdx* name_idx;
     // 構造体のフィールドの情報
     struct StructField** fields;
-    int* field_cap;
-    int* field_len;
+    uint32_t* field_cap;
+    uint32_t* field_len;
     // ジェネリックの情報
     uint32_t** generic_idx;
     uint32_t* generic_len;

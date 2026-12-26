@@ -34,8 +34,11 @@ typedef unsigned int NodeIdx;
 #define INIT_MALLOC_MEM_LEN (16)
 // NodeIdxのメモリの再確保のコード
 #define REALLOC_NODE_IDX(tmp, ptr) \
-    NodeIdx* (tmp) = (NodeIdx*)realloc(\
-        (ptr), sizeof(NodeIdx) * (size_t)new_cap);
+    typeof(ptr) (tmp) = _Generic((ptr), \
+        NodeIdx*:  (NodeIdx*)realloc((ptr), sizeof(NodeIdx) * (size_t)new_cap), \
+        NodeIdx**: (NodeIdx**)realloc((ptr), sizeof(NodeIdx*) * (size_t)new_cap), \
+        int*:      (int*)realloc((ptr), sizeof(int) * (size_t)new_cap) \
+    )
 
 #define MALLOC_NODE_IDX (NodeIdx*)malloc(sizeof(NodeIdx) * INIT_MALLOC_MEM_LEN)
 
