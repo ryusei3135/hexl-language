@@ -141,7 +141,10 @@ static int make_tkn(void) {
     } else {
         switch (lex.last_chr_kind) {
             case CT_ALPHA:
-                tkn.val_idx = push_str_table(lex.store_chr, lex.store_len);
+                tkn.kind = TK_Ident;
+                if (tkn.kind == TK_Ident) {
+                    tkn.val_idx = push_str_table(lex.store_chr, lex.store_len);
+                }
                 break;
             case CT_NUMBER:
                 tkn.kind = TK_NumLiteral;

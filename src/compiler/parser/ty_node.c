@@ -43,6 +43,8 @@ NodeIdx parse_generic_args(struct Parser* self) {
 // 変数や引数などの型のノードを作る関数
 // 呼び出し元では、current_tknを実行したときは`=`やほかのトークンになっている
 NodeIdx parse_ty_node(struct Parser* self) {
+    // 型についている契約の情報を処理するマクロ
+
     const struct Tkn* now_tkn = current_tkn(self);
     TryNull(now_tkn);
     int ty_name_idx = -1;
@@ -123,5 +125,4 @@ NodeIdx parse_ty_node(struct Parser* self) {
         }
     }
 
-    #undef CONTR_OR_OWNER
 }
