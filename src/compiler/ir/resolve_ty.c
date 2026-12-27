@@ -127,14 +127,14 @@ NodeIdx gen_calcul_ir_node(
 NodeIdx resolve_func_ret_ty(struct IR* self, const NodeIdx idx, const NodeIdx symbol_idx) {
     NodeIdx ret_idx = self->func_nodes->ret_ty_idx[idx];
 
-    if (self->nodes->kind[ret_idx] == PubTy) {
-        if (push_global_def(&self->ssa, symbol_idx) == ErrMemAllocFailed) {
-            return UINT32_MAX;
-        }
-        // pub を外して中の型を調べる
-        while (self->nodes->kind[ret_idx] == PubTy) {
-            ret_idx = self->nodes->left[ret_idx];
-        }
+    // 修飾と pub を外して中の型を調べる。修飾はまだコードに影響しない
+    int is_pub = 0;
+    while (self->nodes->kind[ret_idx] == PubTy || self->nodes->kind[ret_idx] == ModifierTy) {
+        is_pub |= self->nodes->kind[ret_idx] == PubTy;
+        ret_idx = self->nodes->left[ret_idx];
+    }
+    if (is_pub && push_global_def(&self->ssa, symbol_idx) == ErrMemAllocFailed) {
+        return UINT32_MAX;
     }
 
     ret_idx = subst_ty(self, ret_idx);

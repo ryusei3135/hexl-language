@@ -118,7 +118,7 @@ static void read_signature(struct IR* self, struct Callee* c, const uint32_t fun
     const int caller = self->instance;
     self->instance = instance;
     c->ret_ty_idx = self->func_nodes->ret_ty_idx[func_idx];
-    while (n->kind[c->ret_ty_idx] == PubTy) {
+    while (n->kind[c->ret_ty_idx] == PubTy || n->kind[c->ret_ty_idx] == ModifierTy) {
         c->ret_ty_idx = n->left[c->ret_ty_idx];
     }
     c->ret_ty_idx = value_ty(self, c->ret_ty_idx);

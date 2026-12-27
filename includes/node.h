@@ -21,6 +21,8 @@ enum NodeKind: char {
     Param,
     ParamBranch,
     NullParam,
+    // 呼び出し側のブロックを挿入する位置 `a()`
+    BlockParam,
     // 型
     TyName,
     NullTy,
@@ -29,6 +31,10 @@ enum NodeKind: char {
     PubTy,
     // 戻り値を表す型 `ret`
     RetTy,
+    // `name: 型(引数): A: B` の修飾。戻り値の型を書いた順に包む
+    // left= base ty
+    // right= name idx。`{(expr:expr)*}` (呼び出し側のブロックを受け取る) のときは UINT32_MAX
+    ModifierTy,
     // left= base ty
     // right= name idx
     ContrTy,

@@ -10,6 +10,11 @@ NodeIdx parse_call_args(struct Parser* self, const NodeIdx callee);
 // `name<int, ..>(args)` (current_tknは`<`)
 NodeIdx parse_generic_call(struct Parser* self, const NodeIdx name_idx);
 
+// `name: (params): {(expr:expr)*} {..}` を型として定義する (current_tknは本体の`{`)
+// `modifiers`は修飾のノードの列で、一番内側のleftを本体に置き換える
+void define_block_ty(struct Parser* self, const NodeIdx name_idx,
+    const NodeIdx param_idx, const NodeIdx modifiers);
+
 NodeIdx parse_member(struct Parser* self, const NodeIdx obj_idx, const enum NodeKind kind);
 
 // scope.c

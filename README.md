@@ -21,3 +21,17 @@ cond:<T>struct<scope<T>> {
     end:jmp::end
 }
 ```
+
+ブロック修飾に名前を付けると、その名前の`()`位置に呼び出し側のスコープをinline展開できます。
+
+```hexl
+run:(): block {(expr:expr)*} {
+    before: int 1
+    block()
+    after: int 2
+}
+
+run() {
+    supplied: int 3
+}
+```

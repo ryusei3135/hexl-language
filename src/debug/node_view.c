@@ -16,9 +16,11 @@ static const char* node_kind_name(enum NodeKind kind) {
         case DefAllVar: return "DefAllVar";
         case Param: return "Param";
         case ParamBranch: return "ParamBranch";
+        case BlockParam: return "BlockParam";
         case NullParam: return "NullParam";
         case TyName: return "TyName";
         case Ptr: return "Ptr";
+        case ModifierTy: return "modifier ty";
         case MemStack: return "mem stack";
         case PubTy: return "pub ty";
         case RetTy: return "RetTy";

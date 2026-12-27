@@ -89,6 +89,59 @@ static NodeIdx parse_func_param_syntax(struct Parser* self) {
     }
 }
 
+// 引数の後ろの `: A: B` を読み、`ty`を ModifierTy で包んで返す
+// `: {` の `:` はここでは読まない
+static NodeIdx parse_modifiers(struct Parser* self, NodeIdx ty) {
+    for (;;) {
+        const struct Tkn* t = current_tkn(self);
+        if (t == NULL || t->kind != TK_Colon) {
+            return ty;
+        }
+        const struct Tkn* name = peek_tkn(self);
+        TryNull(name);
+        if (name->kind == TK_LBrace) {
+            return ty;
+        }
+        if (name->kind != TK_Ident) {
+            LOG_ERR("`:`の後には修飾の名前が必要です %s", TK_NAME[name->kind]);
+            exit(1);
+        }
+        const NodeIdx name_idx = name->val_idx;
+        advance_tkn(self);
+        advance_tkn(self);
+        ty = (NodeIdx)push_nodes(&self->nodes, ModifierTy, ty, name_idx);
+    }
+}
+
+// `{(expr:expr)*}` の後ろに本体の`{`か次の修飾が続くかどうか
+static int is_block_modifier(const struct Parser* self) {
+    static const enum TknKind pattern[] = {
+        TK_LBrace, TK_LParen, TK_Ident, TK_Colon,
+        TK_Ident, TK_RParen, TK_Asterisk, TK_RBrace,
+    };
+    const size_t len = sizeof(pattern) / sizeof(pattern[0]);
+    const int has_colon = self->tkns[self->idx].kind == TK_Colon;
+    const size_t start = self->idx + (has_colon ? 1 : 0);
+    if (self->tkns[self->idx].kind != TK_LBrace && !has_colon) {
+        return 0;
+    }
+    for (size_t i = 0; i < len; i++) {
+        if (start + i >= self->tkns_len) {
+            return 0;
+        }
+        const struct Tkn* t = &self->tkns[start + i];
+        if (t->kind != pattern[i] ||
+            (t->kind == TK_Ident && strcmp(str_table_get(t->val_idx), "expr") != 0)) {
+            return 0;
+        }
+    }
+    if (start + len >= self->tkns_len) {
+        return 0;
+    }
+    const enum TknKind next = self->tkns[start + len].kind;
+    return next == TK_LBrace || next == TK_Colon;
+}
+
 // 関数の名前のidxと引数のノードがあるidxをもらい関数のノードを作成する
 static inline void assemble_func_node(
     struct Parser* self, 
@@ -97,6 +150,19 @@ static inline void assemble_func_node(
     const NodeIdx ret_ty_idx
 ) {
     int body;
+    NodeIdx full_ty_idx = parse_modifiers(self, ret_ty_idx);
+    if (current_tkn(self) != NULL && is_block_modifier(self)) {
+        if (self->nodes.kind[ret_ty_idx] != NullTy) {
+            LOG_ERR("`{(expr:expr)*}`の修飾は戻り値のない定義にだけ付けられます: %s",
+                str_table_get(def_name_idx));
+            exit(1);
+        }
+        self->idx += GET_TKN_KIND(self) == TK_Colon ? 9 : 8;
+        full_ty_idx = (NodeIdx)push_nodes(&self->nodes, ModifierTy, full_ty_idx, UINT32_MAX);
+        full_ty_idx = parse_modifiers(self, full_ty_idx);
+        define_block_ty(self, def_name_idx, param_idx, full_ty_idx);
+        return;
+    }
     // 戻り値の型がない `name: (params) {}` は、型の定義にもなる
     if (self->nodes.kind[ret_ty_idx] == NullTy) {
         // `(params): {}` とも書ける
@@ -106,13 +172,18 @@ static inline void assemble_func_node(
         }
         body = parse_param_body(self, def_name_idx, param_idx);
         if (body < 0) {
+            // 型の定義には戻り値がないので、修飾は付けられない
+            if (full_ty_idx != ret_ty_idx) {
+                LOG_ERR("型の定義には修飾を付けられません: %s", str_table_get(def_name_idx));
+                exit(1);
+            }
             return;
         }
     } else {
         body = parse_scope_expr(self);
     }
     // 関数のノードを作成
-    push_func_nodes(&self->func_nodes, def_name_idx, param_idx, body, ret_ty_idx);
+    push_func_nodes(&self->func_nodes, def_name_idx, param_idx, body, full_ty_idx);
 }
 
 void make_param_node(struct Parser* self, const NodeIdx def_name_idx, const NodeIdx ret_ty_idx) {
@@ -282,6 +353,7 @@ static void parse_struct(struct Parser* self, const NodeIdx struct_name) {
         const int func_name = push_str_table(mangled, (uint32_t)len);
         const NodeIdx params = GET_TKN_KIND(self) == TK_LParen
             ? parse_method_params(self) : make_null_param_node(self);
+        ty = parse_modifiers(self, ty);
         const int body = parse_scope_expr(self);
         push_func_nodes(&self->func_nodes, (NodeIdx)func_name, params, (NodeIdx)body, ty);
     }
@@ -330,6 +402,7 @@ void parse_generic_def(struct Parser* self, const NodeIdx name_idx) {
     } else {
         params = make_null_param_node(self);
     }
+    const NodeIdx full_ret_ty = parse_modifiers(self, ret_ty);
     // `(params): {}` とも書ける
     if (current_tkn(self) != NULL && GET_TKN_KIND(self) == TK_Colon) {
         advance_tkn(self);
@@ -342,7 +415,7 @@ void parse_generic_def(struct Parser* self, const NodeIdx name_idx) {
 
     const int list = push_scope_node(self, &generics);
     del_scopes(&generics);
-    if (push_func_nodes(&self->func_nodes, name_idx, params, (NodeIdx)body, ret_ty) == ErrMemAllocFailed) {
+    if (push_func_nodes(&self->func_nodes, name_idx, params, (NodeIdx)body, full_ret_ty) == ErrMemAllocFailed) {
         LOG_ERR("関数の追加に失敗しました");
         exit(1);
     }

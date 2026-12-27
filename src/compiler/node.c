@@ -222,9 +222,10 @@ const char* get_node_kind_txt(const enum NodeKind kind) {
         [ScopeNode] = "scope", [Var] = "var", [DefVar] = "define var",
         [DefAllVar] = "def meta data", [Param] = "param",
         [ParamBranch] = "param branch", [NullParam] = "null param",
+        [BlockParam] = "block param",
         [TyName] = "type name", [NullTy] = "null ty", [Ptr] = "ptr",
         [MemStack] = "mem stack", [PubTy] = "pub ty", [RetTy] = "ret ty",
-        [ContrTy] = "contr ty", [OwnerTy] = "owner ty",
+        [ModifierTy] = "modifier ty", [ContrTy] = "contr ty", [OwnerTy] = "owner ty",
         [FieldGet] = "field get", [PathGet] = "path get", [CallExpr] = "call", [StructLit] = "struct literal",
         [FieldInit] = "field init", [Generic] = "generic", [GenericTy] = "generic ty", [InferTy] = "infer ty",
     };
