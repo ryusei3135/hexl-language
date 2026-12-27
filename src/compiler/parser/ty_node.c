@@ -1,5 +1,4 @@
 #include "parse.h"
-#include "node/node_mem.h"
 #include "expr/expr.h"
 
 
@@ -106,13 +105,9 @@ NodeIdx parse_ty_node(struct Parser* self) {
 
     // 構造体のジェネリックと同じ名前なら、そのノードを参照する
     int base_ty_idx = -1;
-    if (self->generic_struct_idx >= 0) {
-        base_ty_idx = find_struct_generic_ty(self, self->generic_struct_idx, ty_name_idx);
-    }
-    // 関数のジェネリックも同じ
-    if (base_ty_idx < 0 && self->fn_generics != NULL) {
-        for (int i = 0; i < self->fn_generics->len; i++) {
-            const NodeIdx node = self->fn_generics->idxs[i];
+    if (self->generics != NULL) {
+        for (int i = 0; i < self->generics->len; i++) {
+            const NodeIdx node = self->generics->idxs[i];
             if (strcmp(str_table_get(self->nodes.left[node]), str_table_get(ty_name_idx)) == 0) {
                 base_ty_idx = (int)node;
                 break;

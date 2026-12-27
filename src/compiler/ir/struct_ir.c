@@ -172,7 +172,7 @@ static struct Callee find_callee(struct IR* self, const NodeIdx call_idx, const 
     }
 
     // `Data::new()`は、受け取る型か今の型から型引数を決める
-    if (is_path && self->struct_def_node->generic_len[def] > 0) {
+    if (is_path && struct_generic_len(self, def) > 0) {
         const int k = expected >= 0 ? find_instance(self, expected) : -1;
         const int inferred = k >= 0 && self->instances[k].template_idx == def
             ? expected : current_instance_of(self, def);

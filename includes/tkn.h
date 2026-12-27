@@ -22,10 +22,9 @@ enum TknKind {
     TK_LAngleBracket,
     TK_RAngleBracket,
 
-    TK_OWNER,
-    TK_CONTR,
     // `::`
     TK_ColonColon,
+    TK_EqEq,
 };
 
 /* TknKind と同じ順序で並べること */
@@ -35,7 +34,7 @@ static const char *const TK_NAME[] = {
     "Equal", "Slash", "Comma", "LBracket", "RBracket", 
     "l angle bracket", "r angle bracket",
     
-    "owner", "contr", "ColonColon"
+    "ColonColon", "equal equal"
 };
 
 struct Tkn {

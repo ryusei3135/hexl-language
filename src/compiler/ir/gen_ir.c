@@ -322,7 +322,7 @@ int gen_ssa_ir(struct IR* self) {
             continue;
         }
         const int owner = method_owner(self, i);
-        if (owner >= 0 && self->struct_def_node->generic_len[owner] > 0) {
+        if (owner >= 0 && struct_generic_len(self, owner) > 0) {
             continue;
         }
         self->instance = -1;

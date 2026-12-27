@@ -177,8 +177,8 @@ static NodeIdx parse_method_params(struct Parser* self) {
     return tree < 0 ? make_null_param_node(self) : (NodeIdx)tree;
 }
 
-// `<T, U>` を読んで、作成中の構造体にジェネリックのノードを追加する (current_tknは`<`)
-static void parse_generic_params(struct Parser* self, const int struct_idx) {
+// `<T, U>` を読んでGenericノードを`out`に集める (current_tknは`<`)
+static void parse_generic_params(struct Parser* self, struct Scopes* out) {
     expect_kind(self, TK_LAngleBracket);
     for (;;) {
         const struct Tkn* t = current_tkn(self);
@@ -193,13 +193,14 @@ static void parse_generic_params(struct Parser* self, const int struct_idx) {
             LOG_ERR("ジェネリックの名前に使えません: %s", str);
             exit(1);
         }
-        if (find_struct_generic_ty(self, struct_idx, name) >= 0) {
-            LOG_ERR("ジェネリックが重複しています: %s", str);
-            exit(1);
+        for (int i = 0; i < out->len; i++) {
+            if (strcmp(str_table_get(self->nodes.left[out->idxs[i]]), str) == 0) {
+                LOG_ERR("ジェネリックが重複しています: %s", str);
+                exit(1);
+            }
         }
-        const int node = push_nodes(&self->nodes, Generic, name,
-            self->struct_nodes.generic_len[struct_idx]);
-        if (node < 0 || add_struct_generic_ty(&self->struct_nodes, node) == ErrMemAllocFailed) {
+        const int node = push_nodes(&self->nodes, Generic, name, (NodeIdx)out->len);
+        if (node < 0 || push_scopes(out, (NodeIdx)node) < 0) {
             LOG_ERR("ジェネリックの追加に失敗しました");
             exit(1);
         }
@@ -223,9 +224,15 @@ static void parse_struct(struct Parser* self, const NodeIdx struct_name) {
         exit(1);
     }
 
+    struct Scopes generics;
+    if (init_scopes(&generics) == -1) {
+        exit(1);
+    }
     TryNull(current_tkn(self));
     if (GET_TKN_KIND(self) == TK_LAngleBracket) {
-        parse_generic_params(self, struct_idx);
+        parse_generic_params(self, &generics);
+        self->struct_nodes.generics[struct_idx] = (NodeIdx)push_scope_node(self, &generics);
+        self->generics = &generics;
         const struct Tkn* t = current_tkn(self);
         TryNull(t);
         if (t->kind != TK_Ident || strcmp(str_table_get(t->val_idx), "struct") != 0) {
@@ -234,7 +241,6 @@ static void parse_struct(struct Parser* self, const NodeIdx struct_name) {
         }
         advance_tkn(self);
     }
-    self->generic_struct_idx = struct_idx;
 
     expect_kind(self, TK_LBrace);
     for (;;) {
@@ -281,7 +287,8 @@ static void parse_struct(struct Parser* self, const NodeIdx struct_name) {
     }
     
     make_struct_padding(self, struct_idx);
-    self->generic_struct_idx = -1;
+    self->generics = NULL;
+    del_scopes(&generics);
 }
 
 // `<..>`の後ろが `struct {` かどうか (current_tknは`<`)
@@ -296,45 +303,6 @@ static int is_generic_struct(const struct Parser* self) {
     return 0;
 }
 
-// `<T, U>` を読んでGenericノードを`out`に集める (current_tknは`<`)
-static void parse_func_generics(struct Parser* self, struct Scopes* out) {
-    expect_kind(self, TK_LAngleBracket);
-    for (;;) {
-        const struct Tkn* t = current_tkn(self);
-        TryNull(t);
-        if (t->kind != TK_Ident) {
-            LOG_ERR("ジェネリックの名前が必要です %s", TK_NAME[t->kind]);
-            exit(1);
-        }
-        const NodeIdx name = t->val_idx;
-        const char* str = str_table_get(name);
-        if (strcmp(str, "pub") == 0 || strcmp(str, "ret") == 0) {
-            LOG_ERR("ジェネリックの名前に使えません: %s", str);
-            exit(1);
-        }
-        for (int i = 0; i < out->len; i++) {
-            if (strcmp(str_table_get(self->nodes.left[out->idxs[i]]), str) == 0) {
-                LOG_ERR("ジェネリックが重複しています: %s", str);
-                exit(1);
-            }
-        }
-        const int node = push_nodes(&self->nodes, Generic, name, (NodeIdx)out->len);
-        if (node < 0 || push_scopes(out, (NodeIdx)node) < 0) {
-            LOG_ERR("ジェネリックの追加に失敗しました");
-            exit(1);
-        }
-        advance_tkn(self);
-
-        t = current_tkn(self);
-        TryNull(t);
-        if (t->kind == TK_RAngleBracket) {
-            advance_tkn(self);
-            return;
-        }
-        expect_kind(self, TK_Comma);
-    }
-}
-
 void parse_generic_def(struct Parser* self, const NodeIdx name_idx) {
     if (is_generic_struct(self)) {
         parse_struct(self, name_idx);
@@ -345,8 +313,8 @@ void parse_generic_def(struct Parser* self, const NodeIdx name_idx) {
     if (init_scopes(&generics) == -1) {
         exit(1);
     }
-    parse_func_generics(self, &generics);
-    self->fn_generics = &generics;
+    parse_generic_params(self, &generics);
+    self->generics = &generics;
 
     // 戻り値の型は省略できる
     TryNull(current_tkn(self));
@@ -370,7 +338,7 @@ void parse_generic_def(struct Parser* self, const NodeIdx name_idx) {
     if (body < 0) {
         exit(1);
     }
-    self->fn_generics = NULL;
+    self->generics = NULL;
 
     const int list = push_scope_node(self, &generics);
     del_scopes(&generics);

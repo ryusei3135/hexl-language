@@ -125,17 +125,6 @@ static int resolve_symbol_chr(const char chr, enum TknKind* out) {
     }
 }
 
-// 予約語なら対応するトークン種別を返す。そうでなければ TK_Ident
-static enum TknKind resolve_keyword(const char* word, int len) {
-    switch (len) {
-        case 5:
-            if (memcmp(word, "contr", 5)==0)return TK_CONTR;
-            if (memcmp(word, "owner", 5)==0)return TK_OWNER;
-            break;
-    }
-    return TK_Ident;
-}
-
 // store_chr に溜まった文字を文字列テーブルに登録してトークンを作り、store_chr を空にする
 // 成功で0、失敗で-1
 static int make_tkn(void) {
@@ -152,7 +141,6 @@ static int make_tkn(void) {
     } else {
         switch (lex.last_chr_kind) {
             case CT_ALPHA:
-                tkn.kind = resolve_keyword(lex.store_chr, lex.store_len);
                 if (tkn.kind == TK_Ident) {
                     tkn.val_idx = push_str_table(lex.store_chr, lex.store_len);
                 }
@@ -277,6 +265,11 @@ int lexer(const char* content, const size_t len) {
                 // `::` は1つのトークン
                 if (tkn.kind == TK_Colon && idx + 1 < len && content[idx + 1] == ':') {
                     tkn.kind = TK_ColonColon;
+                    idx++;
+                    lex.col++;
+                }
+                if (tkn.kind == TK_Equal && idx + 1 < len && content[idx + 1] == '=') {
+                    tkn.kind == TK_EqEq;
                     idx++;
                     lex.col++;
                 }

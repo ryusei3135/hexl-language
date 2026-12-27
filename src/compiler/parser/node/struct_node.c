@@ -20,9 +20,7 @@ int init_struct_def_node(struct StructDefNodes* self) {
     self->fields = NULL;
     self->field_cap = NULL;
     self->field_len = NULL;
-    self->generic_idx = NULL;
-    self->generic_len = NULL;
-    self->generic_cap = NULL;
+    self->generics = NULL;
     self->size = NULL;
     self->len = 0;
     self->cap = 0;
@@ -31,13 +29,10 @@ int init_struct_def_node(struct StructDefNodes* self) {
         goto allocation_failed;
     }
 
-    if (init_struct_generic_node(self) == ErrMemAllocFailed) {
-        goto allocation_failed;
-    }
-
     self->name_idx = MALLOC_NODE_IDX;
     self->size = (uint32_t*)malloc(sizeof(uint32_t) * INIT_MALLOC_MEM_LEN);
-    if (self->name_idx == NULL || self->size == NULL) {
+    self->generics = MALLOC_NODE_IDX;
+    if (self->name_idx == NULL || self->size == NULL || self->generics == NULL) {
         goto allocation_failed;
     }
 
@@ -48,17 +43,13 @@ allocation_failed:
     free(self->fields);
     free(self->field_cap);
     free(self->field_len);
-    free(self->generic_idx);
-    free(self->generic_cap);
-    free(self->generic_len);
+    free(self->generics);
     free(self->name_idx);
     free(self->size);
     self->fields = NULL;
     self->field_cap = NULL;
     self->field_len = NULL;
-    self->generic_idx = NULL;
-    self->generic_cap = NULL;
-    self->generic_len = NULL;
+    self->generics = NULL;
     self->name_idx = NULL;
     self->size = NULL;
     return ErrMemAllocFailed;
@@ -67,14 +58,11 @@ allocation_failed:
 void del_struct_def_node(struct StructDefNodes* self) {
     for (int i = 0; i < self->len; i++) {
         free(self->fields[i]);
-        free(self->generic_idx[i]);
     }
     free(self->fields);
     free(self->field_cap);
     free(self->field_len);
-    free(self->generic_idx);
-    free(self->generic_cap);
-    free(self->generic_len);
+    free(self->generics);
     free(self->name_idx);
     free(self->size);
 }
@@ -206,26 +194,11 @@ int make_new_struct(struct StructDefNodes* self, const NodeIdx name_idx) {
         }
         self->field_len = new_field_len;
 
-        uint32_t** new_generic_idx = (uint32_t**)realloc(
-            self->generic_idx, sizeof(uint32_t*) * (size_t)new_cap);
-        if (new_generic_idx == NULL) {
+        REALLOC_NODE_IDX(new_generics, self->generics);
+        if (new_generics == NULL) {
             return ErrMemAllocFailed;
         }
-        self->generic_idx = new_generic_idx;
-
-        uint32_t* new_generic_cap = (uint32_t*)realloc(
-            self->generic_cap, sizeof(uint32_t) * (size_t)new_cap);
-        if (new_generic_cap == NULL) {
-            return ErrMemAllocFailed;
-        }
-        self->generic_cap = new_generic_cap;
-
-        uint32_t* new_generic_len = (uint32_t*)realloc(
-            self->generic_len, sizeof(uint32_t) * (size_t)new_cap);
-        if (new_generic_len == NULL) {
-            return ErrMemAllocFailed;
-        }
-        self->generic_len = new_generic_len;
+        self->generics = new_generics;
 
         uint32_t* new_size = (uint32_t*)realloc(
             self->size, sizeof(uint32_t) * (size_t)new_cap);
@@ -242,9 +215,7 @@ int make_new_struct(struct StructDefNodes* self, const NodeIdx name_idx) {
     self->fields[struct_idx] = NULL;
     self->field_cap[struct_idx] = 0;
     self->field_len[struct_idx] = 0;
-    self->generic_idx[struct_idx] = NULL;
-    self->generic_cap[struct_idx] = 0;
-    self->generic_len[struct_idx] = 0;
+    self->generics[struct_idx] = UINT32_MAX;
     self->size[struct_idx] = 0;
     self->len++;
     return struct_idx;

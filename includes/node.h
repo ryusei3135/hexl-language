@@ -128,10 +128,8 @@ struct StructDefNodes {
     struct StructField** fields;
     uint32_t* field_cap;
     uint32_t* field_len;
-    // ジェネリックの情報
-    uint32_t** generic_idx;
-    uint32_t* generic_len;
-    uint32_t* generic_cap;
+    // ジェネリックの構造体ならGenericノードを並べたScopeNode、違えば UINT32_MAX (FuncNodesと同じ)
+    NodeIdx* generics;
     // アライメント込みのバイトサイズ
     uint32_t* size;
 

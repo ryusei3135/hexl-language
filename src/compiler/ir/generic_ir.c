@@ -39,6 +39,11 @@ int current_instance_of(const struct IR* self, const int template_idx) {
     return self->instances[self->instance].struct_idx;
 }
 
+uint32_t struct_generic_len(const struct IR* self, const int struct_idx) {
+    const NodeIdx list = self->struct_def_node->generics[struct_idx];
+    return list == UINT32_MAX ? 0 : self->nodes->right[list];
+}
+
 // 型引数に使える型のバイトサイズ
 static uint32_t arg_size(const struct IR* self, const NodeIdx ty_idx) {
     if (self->nodes->kind[ty_idx] == TyName) {
@@ -184,7 +189,7 @@ int resolve_struct_ty(struct IR* self, NodeIdx ty_idx) {
 
     if (nodes->kind[ty_idx] == TyName) {
         const int def = find_struct(sn, nodes->left[ty_idx]);
-        if (def < 0 || sn->generic_len[def] == 0) {
+        if (def < 0 || struct_generic_len(self, def) == 0) {
             return def;
         }
         // 構造体の中では、型引数を省いた自分の名前は今の型を指す
@@ -199,11 +204,11 @@ int resolve_struct_ty(struct IR* self, NodeIdx ty_idx) {
     }
 
     const int def = find_struct(sn, nodes->left[ty_idx]);
-    if (def < 0 || sn->generic_len[def] == 0) {
+    if (def < 0 || struct_generic_len(self, def) == 0) {
         FAIL("ジェネリックの構造体ではありません: %s", str_table_get(nodes->left[ty_idx]));
     }
     NodeIdx args[MAX_GENERICS];
-    const uint32_t len = read_type_args(self, nodes->right[ty_idx], sn->generic_len[def],
+    const uint32_t len = read_type_args(self, nodes->right[ty_idx], struct_generic_len(self, def),
         str_table_get(nodes->left[ty_idx]), args);
     return instantiate(self, def, args, len);
 }

@@ -67,6 +67,8 @@ NodeIdx resolve_func_ret_ty(struct IR* self, const NodeIdx idx, const NodeIdx sy
 NodeIdx subst_ty(const struct IR* self, const NodeIdx ty_idx);
 int find_instance(const struct IR* self, const int struct_idx);
 int current_instance_of(const struct IR* self, const int template_idx);
+// 構造体のジェネリックの数。ジェネリックでなければ 0
+uint32_t struct_generic_len(const struct IR* self, const int struct_idx);
 int resolve_struct_ty(struct IR* self, NodeIdx ty_idx);
 // `func<int>`を具体化して、instancesの中の位置を返す
 int instantiate_func(struct IR* self, const NodeIdx callee_idx);
