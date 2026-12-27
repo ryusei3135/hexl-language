@@ -47,6 +47,8 @@ enum NodeKind: char {
     Generic,
     // 型引数つきの型 `Data<int>` left=名前 (str_table), right=型引数のScopeNode
     GenericTy,
+    // `name: Struct::func()` のように型を省いた定義。型は戻り値の型から決まる
+    InferTy,
 };
 
 struct Nodes {

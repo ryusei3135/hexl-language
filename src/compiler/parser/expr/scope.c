@@ -84,6 +84,16 @@ NodeIdx parse_struct_lit(struct Parser* self, const NodeIdx ty_idx) {
     return (NodeIdx)push_nodes(&self->nodes, StructLit, (NodeIdx)list, ty_idx);
 }
 
+static void append_def(struct Parser* self, struct Scopes* stmts,
+    const NodeIdx name_idx, const NodeIdx ty_idx, const NodeIdx val_idx) {
+    if (val_idx == UINT32_MAX) {
+        exit(1);
+    }
+    const int def_idx = push_nodes(&self->nodes, DefVar, name_idx, ty_idx);
+    // 変数の型と名前のセットと、値のidxがセットになったノード
+    append(stmts, (NodeIdx)push_nodes(&self->nodes, DefAllVar, def_idx, val_idx));
+}
+
 // `{}`の中の1項目を読んで`stmts`に追加する
 // `top`が真ならトップレベルの`{}`の中で、関数も定義できる
 static void parse_item(struct Parser* self, struct Scopes* stmts, const int top) {
@@ -133,8 +143,20 @@ static void parse_item(struct Parser* self, struct Scopes* stmts, const int top)
         return;
     }
 
-    // `obj:method()` 戻り値を使わない呼び出し
     const struct Tkn* after = peek_tkn(self);
+    // `name: Struct::func()` 型は戻り値の型から推論する
+    if (token->kind == TK_Ident && after != NULL && after->kind == TK_ColonColon) {
+        const NodeIdx call = parse_expr_add(self);
+        if (call == UINT32_MAX || self->nodes.kind[call] != CallExpr) {
+            LOG_ERR("型を省略できるのは`Struct::func()`だけで初期化するときです: %s",
+                str_table_get(name_idx));
+            exit(1);
+        }
+        append_def(self, stmts, name_idx, (NodeIdx)push_nodes(&self->nodes, InferTy, 0, 0), call);
+        return;
+    }
+
+    // `obj:method()` 戻り値を使わない呼び出し
     if (!top && token->kind == TK_Ident && after != NULL && after->kind == TK_LParen) {
         append(stmts, parse_member(self, name_idx, FieldGet));
         return;
@@ -156,19 +178,17 @@ static void parse_item(struct Parser* self, struct Scopes* stmts, const int top)
         return;
     }
 
+    // `name: 型 = 値` の`=`は省略できる。`{}`は構造体の値
     NodeIdx val_idx;
-    if (!top && self->nodes.kind[ty_idx] == RetTy && token->kind == TK_LBrace) {
+    if (!top && token->kind == TK_LBrace) {
         val_idx = parse_struct_lit(self, UINT32_MAX);
     } else {
-        expect_tkn(self, TK_Equal);
+        if (token->kind == TK_Equal) {
+            advance_tkn(self);
+        }
         val_idx = parse_expr_add(self);
     }
-    if (val_idx == UINT32_MAX) {
-        exit(1);
-    }
-    const int def_idx = push_nodes(&self->nodes, DefVar, name_idx, ty_idx);
-    // 変数の型と名前のセットと、値のidxがセットになったノード
-    append(stmts, (NodeIdx)push_nodes(&self->nodes, DefAllVar, def_idx, val_idx));
+    append_def(self, stmts, name_idx, ty_idx, val_idx);
 }
 
 // `{`から`}`までを読んで`stmts`に集める

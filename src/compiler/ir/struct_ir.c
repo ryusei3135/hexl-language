@@ -337,9 +337,29 @@ static void gen_struct_value(struct IR* self, const int def, const NodeIdx expr,
     }
 }
 
+// `name: Struct::func()` 戻り値の型が変数の型になる
+static int gen_infer_def(struct IR* self, const NodeIdx name_idx, const NodeIdx call_idx) {
+    const struct Callee c = find_callee(self, call_idx, -1);
+    if (c.ret_struct >= 0) {
+        const uint32_t base = alloc_object(self, self->struct_def_node->size[c.ret_struct]);
+        gen_call_ir(self, call_idx, &c, base);
+        return push_struct_var(self->var_table, name_idx, c.ret_struct, base) == ErrMemAllocFailed
+            ? ErrMemAllocFailed : 1;
+    }
+    if (self->nodes->kind[c.ret_ty_idx] == NullTy) {
+        FAIL("戻り値がないので型を推論できません: %s", str_table_get(c.name_idx));
+    }
+    const NodeIdx value = gen_call_ir(self, call_idx, &c, 0);
+    return push_var_info(self->var_table, name_idx, value) == ErrMemAllocFailed ? ErrMemAllocFailed : 1;
+}
+
 int gen_struct_def(struct IR* self, const NodeIdx def_var_idx, const NodeIdx value_idx) {
     const struct Nodes* n = self->nodes;
     const NodeIdx ty_idx = n->right[def_var_idx];
+
+    if (n->kind[ty_idx] == InferTy) {
+        return gen_infer_def(self, n->left[def_var_idx], value_idx);
+    }
 
     if (n->kind[ty_idx] == RetTy) {
         if (self->ret_struct < 0) {

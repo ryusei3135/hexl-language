@@ -43,25 +43,6 @@ NodeIdx parse_generic_args(struct Parser* self) {
 // 変数や引数などの型のノードを作る関数
 // 呼び出し元では、current_tknを実行したときは`=`やほかのトークンになっている
 NodeIdx parse_ty_node(struct Parser* self) {
-    // 型についている契約の情報を処理するマクロ
-    #define CONTR_OR_OWNER(k)\
-        do {\
-            const struct Tkn* __t = next_tkn(self);\
-            TryNull(__t);\
-            if (__t->kind != TK_Equal) {\
-                LOG_ERR("owner,contrの次には必ず `=`がないといけません -> %s", TK_NAME[__t->kind]);\
-                exit(1);\
-            }\
-            const struct Tkn* _t = next_tkn(self);\
-            TryNull(_t);\
-            if (_t->kind != TK_Ident) {\
-                LOG_ERR("identじゃない %s", TK_NAME[_t->kind]);\
-                exit(1);\
-            }\
-            advance_tkn(self);\
-            return push_nodes(&self->nodes, (k), base_ty_idx, _t->val_idx);\
-        } while(0);
-
     const struct Tkn* now_tkn = current_tkn(self);
     TryNull(now_tkn);
     int ty_name_idx = -1;
@@ -133,10 +114,6 @@ NodeIdx parse_ty_node(struct Parser* self) {
             case TK_Asterisk:
                 ptr_count++;
                 break;
-            case TK_CONTR:
-                CONTR_OR_OWNER(ContrTy);
-            case TK_OWNER:
-                CONTR_OR_OWNER(OwnerTy);
             default:
                 // ポインタのカウントがあるので、ポインタの型を生成
                 if (ptr_count) {

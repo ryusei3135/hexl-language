@@ -26,6 +26,7 @@ static const char* node_kind_name(enum NodeKind kind) {
         case OwnerTy: return "OwnerTy";
         case Generic: return "generic";
         case GenericTy: return "GenericTy";
+        case InferTy: return "InferTy";
         default: return "Unknown";
     }
 }
