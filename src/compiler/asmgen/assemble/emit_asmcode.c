@@ -83,9 +83,56 @@ static char* make_operand(const struct Instructions* ir, const NodeIdx idx, cons
     return NULL;
 }
 
+// `jmp`の飛び先のラベルの位置。なければ ir_len
+static NodeIdx jmp_target(const struct Instructions* ir, const NodeIdx jmp) {
+    NodeIdx i = 0;
+    while (i < ir->ir_len && !(ir->kinds[i] == IRK_Label && ir->types[i] != IRT_FUNC &&
+            ir->left_idx[i] == ir->left_idx[jmp] && ir->right_idx[i] == ir->right_idx[jmp])) {
+        i++;
+    }
+    return i;
+}
+
+static int is_used_in(const struct Instructions* ir, const NodeIdx val,
+    const NodeIdx from, const NodeIdx to);
+
+// 値 `val` を定義する命令の位置
+static NodeIdx def_position(const struct Instructions* ir, const NodeIdx val) {
+    for (NodeIdx i = 0; i < ir->ir_len; i++) {
+        switch (ir->kinds[i]) {
+            case IRK_Add: case IRK_Sub: case IRK_Mul: case IRK_Div:
+            case IRK_Load: case IRK_Call: case IRK_Mem: case IRK_Mov:
+                if (ir->val_idx[i] == val) return i;
+                break;
+            default:
+                break;
+        }
+    }
+    return ir->ir_len;
+}
+
 // `val` が `idx` より後の命令で使われるか
 static int is_used_after(const struct Instructions* ir, const NodeIdx val, const NodeIdx idx) {
-    for (NodeIdx i = idx + 1; i < ir->ir_len; i++) {
+    if (is_used_in(ir, val, idx + 1, ir->ir_len)) {
+        return 1;
+    }
+    // ループの前で定義した値をループの中で使うなら、後ろに戻る`jmp`まで残す
+    for (NodeIdx j = idx + 1; j < ir->ir_len; j++) {
+        if (ir->kinds[j] != IRK_Jmp && ir->kinds[j] != IRK_JmpIf) {
+            continue;
+        }
+        const NodeIdx target = jmp_target(ir, j);
+        if (target < j && def_position(ir, val) < target && is_used_in(ir, val, target, j + 1)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// `from`以上`to`未満の命令で`val`が使われるか
+static int is_used_in(const struct Instructions* ir, const NodeIdx val,
+    const NodeIdx from, const NodeIdx to) {
+    for (NodeIdx i = from; i < to; i++) {
         switch (ir->kinds[i]) {
             case IRK_Add:
             case IRK_Sub:
@@ -103,6 +150,9 @@ static int is_used_after(const struct Instructions* ir, const NodeIdx val, const
             case IRK_Arg:
                 if (ir->left_idx[i] == val) return 1;
                 break;
+            case IRK_JmpIf:
+                if (ir->val_idx[i] == val) return 1;
+                break;
             default:
                 break;
         }
@@ -115,6 +165,40 @@ void release_dead_reg(const struct Instructions* ir, const NodeIdx val, const No
     if (find_reg_idx_by_val_idx(val) != -1 && !is_used_after(ir, val, idx)) {
         release_reg_by_val_idx(val);
     }
+}
+
+// `jmp`のアセンブリコードを出力。IRK_JmpIfは値が1のときだけ飛ぶ
+int assemble_jmp_code(const struct Instructions* ir, const NodeIdx idx) {
+    const NodeIdx scope = ir->right_idx[idx];
+    const NodeIdx id = ir->left_idx[idx];
+    if (ir->kinds[idx] == IRK_Jmp) {
+        append_buf_format("jmp .L%u_%u\n", scope, id);
+        return 0;
+    }
+
+    const NodeIdx val = ir->val_idx[idx];
+    NodeIdx def_idx;
+    // 定数同士はcmpできないので、ここで判定する
+    if (find_stack_def(ir, val) == -1 &&
+        search_node_is_val(ir, val, &def_idx) == OK_ConstNum) {
+        const NodeIdx literal = ir->kinds[def_idx] == IRK_Mov
+            ? ir->left_idx[def_idx] : ir->val_idx[def_idx];
+        if (strtoll(str_table_get(literal), NULL, 10) == 1) {
+            append_buf_format("jmp .L%u_%u\n", scope, id);
+        }
+        return 0;
+    }
+
+    const enum InstructionType ty = value_type(ir, val);
+    char* src = make_operand(ir, val, ty);
+    if (src == NULL) {
+        return -1;
+    }
+    append_buf_format("cmp%c $1, %s\n    je .L%u_%u\n",
+        convert_irtype_to_suffix(ty), src, scope, id);
+    free(src);
+    release_dead_reg(ir, val, idx);
+    return 0;
 }
 
 // 計算系のアセンブリコードを出力

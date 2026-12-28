@@ -29,6 +29,7 @@ static const char* node_kind_name(enum NodeKind kind) {
         case OwnerTy: return "OwnerTy";
         case Generic: return "generic";
         case Label: return "label";
+        case Jmp: return "jmp";
         case GenericTy: return "GenericTy";
         case InferTy: return "InferTy";
         default: return "Unknown";
@@ -52,6 +53,8 @@ static const char* instruction_kind_name(enum InstructionKind kind) {
         case IRK_Arg: return "arg";
         case IRK_ArgAddr: return "arg.addr";
         case IRK_Call: return "call";
+        case IRK_Jmp: return "jmp";
+        case IRK_JmpIf: return "jmp.cond";
         default: return "unknown";
     }
 }

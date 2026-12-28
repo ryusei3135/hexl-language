@@ -29,6 +29,8 @@ enum InstructionKind {
     IRK_ArgAddr,
     // val=戻り値(なければUINT32_MAX), left=関数名, right=直前に並ぶ引数の数
     IRK_Call,
+    IRK_Jmp, 
+    IRK_JmpIf
 };
 
 enum InstructionType {

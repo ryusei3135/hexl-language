@@ -72,6 +72,13 @@ int convert_ssa_to_asmcode(
                     return -1;
                 push_asmcode_to_stack(self);
                 break;
+            case IRK_Jmp:
+            case IRK_JmpIf:
+                push_space_for_buf();
+                if (assemble_jmp_code(ir, i) == -1)
+                    return -1;
+                push_asmcode_to_stack(self);
+                break;
             case IRK_Mov:
                 // 定数は使う側で即値として埋め込むので、命令もレジスタも不要
                 break;

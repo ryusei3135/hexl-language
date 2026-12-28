@@ -174,6 +174,16 @@ static void parse_item(struct Parser* self, struct Scopes* stmts, const int top,
         return;
     }
 
+    // `label: jmp` `label: jmp::cond(expr)`
+    if (token->kind == TK_Ident && strcmp(str_table_get(token->val_idx), "jmp") == 0) {
+        if (top) {
+            LOG_ERR("`jmp`は関数の中でだけ使えます: %s", str_table_get(name_idx));
+            exit(1);
+        }
+        append(stmts, make_jmp_node(self, name_idx));
+        return;
+    }
+
     const struct Tkn* after = peek_tkn(self);
     // `name: Struct::func()` 型は戻り値の型から推論する
     if (token->kind == TK_Ident && after != NULL && after->kind == TK_ColonColon) {
@@ -232,8 +242,8 @@ static void parse_block(struct Parser* self, struct Scopes* stmts, const int top
 
 // 型の本体は呼び出しごとに展開されるので、ラベルを書くと重複する
 static void reject_labels(const struct Parser* self, const int before, const NodeIdx name_idx) {
-    if ((int)self->label_id != before) {
-        LOG_ERR("型の定義にはラベルを書けません: %s", str_table_get(name_idx));
+    if ((int)self->label_id != before || pending_jmp_len() != 0) {
+        LOG_ERR("型の定義にはラベルと`jmp`を書けません: %s", str_table_get(name_idx));
         exit(1);
     }
 }
@@ -333,6 +343,7 @@ void define_block_ty(struct Parser* self, const NodeIdx name_idx,
         }
     }
     const int labels = (int)self->label_id;
+    clear_jmps();
     parse_block(self, &stmts, 0, block_param);
     reject_labels(self, labels, name_idx);
     if (has_hole(self, &stmts)) {
@@ -363,6 +374,7 @@ void parse_scope_ty(struct Parser* self, const NodeIdx name_idx, struct Scopes* 
     }
     const uint32_t funcs_len = self->func_nodes.node_len;
     const int labels = (int)self->label_id;
+    const int jmp_count = pending_jmp_len();
     parse_block(self, &body, top, UINT32_MAX);
 
     if (has_hole(self, &body)) {
@@ -370,7 +382,10 @@ void parse_scope_ty(struct Parser* self, const NodeIdx name_idx, struct Scopes* 
             LOG_ERR("`(expr:expr)*`を持つ型の中には関数を書けません: %s", str_table_get(name_idx));
             exit(1);
         }
-        reject_labels(self, labels, name_idx);
+        if ((int)self->label_id != labels || pending_jmp_len() != jmp_count) {
+            LOG_ERR("型の定義にはラベルと`jmp`を書けません: %s", str_table_get(name_idx));
+            exit(1);
+        }
         define_ty(self, name_idx, &body, (NodeIdx)push_nodes(&self->nodes, NullParam, 0, 0));
     } else if (parent != NULL) {
         for (int i = 0; i < body.len; i++) {
@@ -464,7 +479,11 @@ int parse_param_body(struct Parser* self, const NodeIdx name_idx, const NodeIdx 
     }
     const int labels = (int)self->label_id;
     self->label_len = 0;
+    clear_jmps();
     parse_block(self, &stmts, 0, UINT32_MAX);
+    if (!has_hole(self, &stmts)) {
+        resolve_jmps(self);
+    }
     self->label_len = 0;
 
     int body = -1;
@@ -494,7 +513,9 @@ int parse_scope_expr(struct Parser* self) {
     }
     // ラベルはこの関数の中だけで有効
     self->label_len = 0;
+    clear_jmps();
     parse_block(self, &stmts, 0, UINT32_MAX);
+    resolve_jmps(self);
     self->label_len = 0;
     if (has_hole(self, &stmts)) {
         LOG_ERR("戻り値の型がある関数には`(expr:expr)*`を書けません");

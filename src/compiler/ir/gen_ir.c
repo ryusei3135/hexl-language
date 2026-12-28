@@ -56,6 +56,107 @@ static int gen_label(struct IR* self, const NodeIdx node_idx) {
     return 0;
 }
 
+// `label: jmp`。条件があれば値が1のときだけ飛ぶ
+static int gen_jmp(struct IR* self, const NodeIdx node_idx) {
+    if (inline_ctx != NULL) {
+        // inline展開は`ret`で生成を打ち切るので、飛び越える流れを作れない
+        LOG_ERR("inline関数の中では`jmp`を使えません");
+        return -1;
+    }
+    const NodeIdx cond = self->nodes->left[node_idx];
+    const NodeIdx id = self->nodes->right[node_idx];
+    enum InstructionKind kind = IRK_Jmp;
+    NodeIdx value = UINT32_MAX;
+    if (cond != UINT32_MAX) {
+        const int name = push_str_table("int", 3);
+        if (name < 0) {
+            return ErrMemAllocFailed;
+        }
+        const int int_ty = push_nodes(self->nodes, TyName, (NodeIdx)name, UINT32_MAX);
+        if (int_ty < 0) {
+            return ErrMemAllocFailed;
+        }
+        TRY_GEN_EXPR(gen_expr(self, (NodeIdx)int_ty, cond, &value));
+        kind = IRK_JmpIf;
+    }
+    if (push_ssa_ir(&self->ssa, kind, IRT_I32, value, id, label_scope) < 0) {
+        LOG_ERR("IR命令の追加に失敗しました");
+        return -1;
+    }
+    return 0;
+}
+
+static int defines_value(const struct Instructions* ir, const uint32_t i) {
+    switch (ir->kinds[i]) {
+        case IRK_Add: case IRK_Sub: case IRK_Mul: case IRK_Div:
+        case IRK_Load: case IRK_Call: case IRK_Mem:
+            return ir->val_idx[i] != UINT32_MAX;
+        default:
+            return 0;
+    }
+}
+
+static int uses_value(const struct Instructions* ir, const uint32_t i, const NodeIdx val) {
+    switch (ir->kinds[i]) {
+        case IRK_Add: case IRK_Sub: case IRK_Mul: case IRK_Div:
+            return ir->left_idx[i] == val || ir->right_idx[i] == val;
+        case IRK_Ret: case IRK_Arg:
+            return ir->left_idx[i] == val;
+        case IRK_Mem: case IRK_Store:
+            return ir->right_idx[i] == val;
+        case IRK_JmpIf:
+            return ir->val_idx[i] == val;
+        default:
+            return 0;
+    }
+}
+
+// 命令が触るスタック上のオブジェクト。なければUINT32_MAX
+static uint32_t object_base(const struct Instructions* ir, const uint32_t i) {
+    switch (ir->kinds[i]) {
+        case IRK_Store: return ir->val_idx[i];
+        case IRK_Load: case IRK_ArgAddr: return ir->left_idx[i];
+        default: return UINT32_MAX;
+    }
+}
+
+// 前に飛ぶ`jmp`が、後で使う変数の定義を飛び越えていないか調べる
+static int check_jmps(const struct IR* self, const uint32_t start) {
+    const struct Instructions* ir = &self->ssa;
+    for (uint32_t j = start; j < ir->ir_len; j++) {
+        if (ir->kinds[j] != IRK_Jmp && ir->kinds[j] != IRK_JmpIf) {
+            continue;
+        }
+        uint32_t target = start;
+        while (target < ir->ir_len && !(ir->kinds[target] == IRK_Label &&
+                ir->types[target] != IRT_FUNC && ir->left_idx[target] == ir->left_idx[j] &&
+                ir->right_idx[target] == ir->right_idx[j])) {
+            target++;
+        }
+        if (target == ir->ir_len) {
+            LOG_ERR("飛び先のラベルが生成されていません");
+            return -1;
+        }
+        for (uint32_t d = j + 1; d < target; d++) {
+            const uint32_t base = object_base(ir, d);
+            // 構造体を返す先(sret)は呼び出し元が用意する
+            int new_object = base != UINT32_MAX &&
+                !(self->ret_struct >= 0 && base == (self->sret_slot | IR_INDIRECT));
+            for (uint32_t p = start; p < d && new_object; p++) {
+                new_object = object_base(ir, p) != base;
+            }
+            for (uint32_t u = target; u < ir->ir_len; u++) {
+                if ((defines_value(ir, d) && uses_value(ir, u, ir->val_idx[d])) ||
+                    (new_object && object_base(ir, u) == base)) {
+                    LOG_ERR("`jmp`が、飛び先の後で使う変数の定義を飛び越えています");
+                    return -1;
+                }
+            }
+        }
+    }
+    return 0;
+}
+
 int is_inline_ty(const struct Nodes* n, NodeIdx ty_idx, NodeIdx* inner) {
     int found = 0;
     while (n->kind[ty_idx] == PubTy || n->kind[ty_idx] == ModifierTy) {
@@ -281,6 +382,11 @@ int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const NodeIdx 
                     return -1;
                 }
                 break;
+            case Jmp:
+                if (gen_jmp(self, stmt_idx) < 0) {
+                    return -1;
+                }
+                break;
             case DefAllVar: {
                     const NodeIdx def_var_idx = nodes->left[stmt_idx];
                     if (def_var_idx >= (NodeIdx)nodes->node_len ||
@@ -425,6 +531,10 @@ static int gen_func(struct IR* self, const uint32_t i, const NodeIdx symbol_idx)
     }
 
     if (gen_scope_expr(self, self->func_nodes->body_start[i], result) < 0) {
+        return -1;
+    }
+
+    if (check_jmps(self, label_idx) < 0) {
         return -1;
     }
 

@@ -464,6 +464,11 @@ int parse_def_syntax(struct Parser* self, const int def_name_idx) {
                 break;
             }
 
+            if (strcmp(str_table_get(ty_name_idx), "jmp") == 0) {
+                LOG_ERR("`jmp`は関数の中でだけ使えます: %s", str_table_get(def_name_idx));
+                exit(1);
+            }
+
             const NodeIdx ty_idx = parse_value_ty_node(self);
             TryNull(current_tkn(self));
             const enum TknKind k = current_tkn(self)->kind;

@@ -42,6 +42,7 @@ enum NodeKind: char {
     ContrTy,
     OwnerTy,
     Label,
+    Jmp,
     // `obj:name` left=objの名前, right=nameの名前 (str_table)
     FieldGet,
     // `Struct::name` left=structの名前, right=nameの名前
