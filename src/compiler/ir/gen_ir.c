@@ -22,6 +22,91 @@
     } while (0)
 
 
+// VarTableの`var_struct`がこの値ならinline変数。`var_def_idx`は`inline_vars`の番号
+#define VAR_INLINE (-2)
+
+// inline変数の式と、定義した時点で見えていた変数
+struct InlineVar {
+    NodeIdx ty_idx;
+    NodeIdx value_idx;
+    struct VarTable scope;
+};
+
+static struct InlineVar* inline_vars = NULL;
+static uint32_t inline_vars_len = 0;
+
+int is_inline_ty(const struct Nodes* n, NodeIdx ty_idx, NodeIdx* inner) {
+    int found = 0;
+    while (n->kind[ty_idx] == PubTy || n->kind[ty_idx] == ModifierTy) {
+        if (n->kind[ty_idx] == ModifierTy && n->right[ty_idx] != UINT32_MAX &&
+            strcmp(str_table_get(n->right[ty_idx]), "inline") == 0) {
+            found = 1;
+        }
+        ty_idx = n->left[ty_idx];
+    }
+    if (inner != NULL) {
+        *inner = ty_idx;
+    }
+    return found;
+}
+
+static int define_inline_var(struct IR* self, const NodeIdx name_idx,
+    const NodeIdx ty_idx, const NodeIdx value_idx) {
+    const struct Nodes* nodes = self->nodes;
+    enum InstructionType ty;
+    if (nodes->kind[ty_idx] == Generic ? 0 :
+        nodes->kind[ty_idx] != TyName || resolve_ty_name(nodes->left[ty_idx], &ty) == -1) {
+        LOG_ERR("inline変数に使えない型です: %s", str_table_get(name_idx));
+        return -1;
+    }
+
+    struct InlineVar* tmp = realloc(inline_vars, sizeof(*tmp) * (size_t)(inline_vars_len + 1));
+    if (tmp == NULL) {
+        return ErrMemAllocFailed;
+    }
+    inline_vars = tmp;
+    struct InlineVar* var = &inline_vars[inline_vars_len];
+    var->ty_idx = subst_ty(self, ty_idx);
+    var->value_idx = value_idx;
+    if (init_var_table(&var->scope) == ErrMemAllocFailed) {
+        return ErrMemAllocFailed;
+    }
+    const struct VarTable* vars = self->var_table;
+    for (uint32_t i = 0; i < vars->len; i++) {
+        if (push_var_info(&var->scope, vars->var_name_idx[i], vars->var_def_idx[i]) == ErrMemAllocFailed) {
+            return ErrMemAllocFailed;
+        }
+        var->scope.var_struct[i] = vars->var_struct[i];
+    }
+
+    if (push_var_info(self->var_table, name_idx, inline_vars_len) == ErrMemAllocFailed) {
+        return ErrMemAllocFailed;
+    }
+    self->var_table->var_struct[self->var_table->len - 1] = VAR_INLINE;
+    inline_vars_len++;
+    return 0;
+}
+
+// 参照した位置に式を展開する。名前は定義した時点のものを使う
+static int expand_inline_var(struct IR* self, const uint32_t idx, NodeIdx* out_value) {
+    // 展開中に`inline_vars`が伸びることがあるのでコピーする
+    struct InlineVar var = inline_vars[idx];
+    struct VarTable* caller_vars = self->var_table;
+    self->var_table = &var.scope;
+    const int r = gen_expr(self, var.ty_idx, var.value_idx, out_value);
+    self->var_table = caller_vars;
+    return r;
+}
+
+static void del_inline_vars(void) {
+    for (uint32_t i = 0; i < inline_vars_len; i++) {
+        del_var_table(&inline_vars[i].scope);
+    }
+    free(inline_vars);
+    inline_vars = NULL;
+    inline_vars_len = 0;
+}
+
 int gen_expr(struct IR* self, const NodeIdx expr_ty_idx, const NodeIdx node_idx, NodeIdx* out_value) {
     const struct Nodes* nodes = self->nodes;
     if (node_idx >= (NodeIdx)nodes->node_len) {
@@ -55,6 +140,9 @@ int gen_expr(struct IR* self, const NodeIdx expr_ty_idx, const NodeIdx node_idx,
                 LOG_ERR("未定義の変数です: %s", str_table_get(nodes->left[node_idx]));
                 return -1;
             }
+            if (self->var_table->var_struct[var_slot] == VAR_INLINE) {
+                return expand_inline_var(self, var_def_idx, out_value);
+            }
             // 変数はすでに値IDを持っているので、命令を増やさずそのまま使う
             *out_value = var_def_idx;
             return 0;
@@ -86,8 +174,6 @@ int gen_expr(struct IR* self, const NodeIdx expr_ty_idx, const NodeIdx node_idx,
     *out_value = gen_calcul_ir_node(self, ik, ty_idx, left_value, right_value);
     return *out_value == UINT32_MAX ? -1 : 0;
 }
-
-static int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const NodeIdx ret_ty_idx);
 
 // 型の呼び出しをinline展開する
 // 引数はblockの中だけで見え、blockで定義した変数は呼び出しの後も見える
@@ -138,7 +224,7 @@ static int gen_call(struct IR* self, const NodeIdx call_idx, const NodeIdx ret_t
 }
 
 // `ret_ty_idx`はこのスコープを持つ関数の戻り値の型
-static int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const NodeIdx ret_ty_idx) {
+int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const NodeIdx ret_ty_idx) {
     const struct Nodes* nodes = self->nodes;
     if (scope_node_idx >= (NodeIdx)nodes->node_len ||
         nodes->kind[scope_node_idx] != ScopeNode) {
@@ -162,6 +248,11 @@ static int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const N
             return ErrOutOfRange;
         }
 
+        // inline関数は`ret`で展開を終える
+        if (inline_ctx != NULL && inline_ctx->returned) {
+            break;
+        }
+
         NodeIdx result;
         switch (nodes->kind[stmt_idx]) {
             case DefAllVar: {
@@ -176,6 +267,16 @@ static int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const N
                     if (ty_idx >= (NodeIdx)nodes->node_len) {
                         LOG_ERR("型ノードが不正です: %u", ty_idx);
                         return ErrOutOfRange;
+                    }
+
+                    NodeIdx inner_ty;
+                    if (is_inline_ty(nodes, ty_idx, &inner_ty)) {
+                        const int r = define_inline_var(self, nodes->left[def_var_idx],
+                            inner_ty, nodes->right[stmt_idx]);
+                        if (r < 0) {
+                            return r;
+                        }
+                        break;
                     }
 
                     if (nodes->kind[ty_idx] == PubTy) {
@@ -220,7 +321,11 @@ static int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const N
                         return ErrMemAllocFailed;
                     }
                 
-                    if (is_ret) {
+                    if (is_ret && inline_ctx != NULL) {
+                        // 命令は出さず、値を呼び出し元に渡す
+                        inline_ctx->result = result;
+                        inline_ctx->returned = 1;
+                    } else if (is_ret) {
                         // i64の関数は64bitで返す。それ以外は今まで通り32bit
                         enum InstructionType ret_ty = IRT_I32;
                         enum InstructionType declared;
@@ -321,6 +426,18 @@ int gen_ssa_ir(struct IR* self) {
         if (self->func_nodes->generics[i] != UINT32_MAX) {
             continue;
         }
+        if (is_inline_ty(self->nodes, self->func_nodes->ret_ty_idx[i], NULL)) {
+            NodeIdx t = self->func_nodes->ret_ty_idx[i];
+            while (self->nodes->kind[t] == ModifierTy) {
+                t = self->nodes->left[t];
+            }
+            if (self->nodes->kind[t] == PubTy) {
+                LOG_ERR("`pub`と`inline`は同時に使えません: %s",
+                    str_table_get(self->func_nodes->func_name_idx[i]));
+                return -1;
+            }
+            continue;
+        }
         const int owner = method_owner(self, i);
         if (owner >= 0 && struct_generic_len(self, owner) > 0) {
             continue;
@@ -334,6 +451,10 @@ int gen_ssa_ir(struct IR* self) {
     // 具体化した関数と、具体化した型のメソッドを生成する。生成中に具体化が増えることもある
     for (int k = 0; k < self->instance_len; k++) {
         if (self->instances[k].func_idx >= 0) {
+            if (is_inline_ty(self->nodes,
+                    self->func_nodes->ret_ty_idx[self->instances[k].func_idx], NULL)) {
+                continue;
+            }
             self->instance = k;
             if (gen_func(self, (uint32_t)self->instances[k].func_idx, self->instances[k].symbol_idx) < 0) {
                 return -1;
@@ -341,7 +462,8 @@ int gen_ssa_ir(struct IR* self) {
             continue;
         }
         for (uint32_t i = 0; i < self->func_nodes->node_len; i++) {
-            if (method_owner(self, i) != self->instances[k].template_idx) {
+            if (method_owner(self, i) != self->instances[k].template_idx ||
+                is_inline_ty(self->nodes, self->func_nodes->ret_ty_idx[i], NULL)) {
                 continue;
             }
             const char* func = str_table_get(self->func_nodes->func_name_idx[i]);
@@ -357,5 +479,6 @@ int gen_ssa_ir(struct IR* self) {
         }
     }
     self->instance = -1;
+    del_inline_vars();
     return 0;
 }

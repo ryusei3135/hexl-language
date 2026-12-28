@@ -75,6 +75,14 @@ NodeIdx parse_ty_node(struct Parser* self) {
                 const NodeIdx inner = parse_value_ty_node(self);
                 return push_nodes(&self->nodes, PubTy, inner, UINT32_MAX);
             }
+            // `inline:型`: 呼び出し元(参照元)で展開する。ModifierTy で包む
+            if (strcmp(str_table_get(ty_name_idx), "inline") == 0 &&
+                peek_tkn(self) != NULL && peek_tkn(self)->kind == TK_Colon) {
+                advance_tkn(self);
+                advance_tkn(self);
+                const NodeIdx inner = parse_value_ty_node(self);
+                return push_nodes(&self->nodes, ModifierTy, inner, ty_name_idx);
+            }
             // `ret`はキーワードではなく型。`*`や`owner`などは付けられない
             if (strcmp(str_table_get(ty_name_idx), "ret") == 0) {
                 advance_tkn(self);

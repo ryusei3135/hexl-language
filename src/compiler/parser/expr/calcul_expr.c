@@ -10,6 +10,14 @@
 static NodeIdx parse_expr_mul(struct Parser* self);
 static NodeIdx parse_expr_val(struct Parser* self);
 
+// 次の行の差し込み位置`(expr:expr)*`は呼び出しの`(`ではない
+static int is_hole_ahead(const struct Parser* self) {
+    const size_t i = self->idx;
+    return i + 2 < self->tkns_len && self->tkns[i + 1].kind == TK_Ident &&
+        strcmp(str_table_get(self->tkns[i + 1].val_idx), "expr") == 0 &&
+        self->tkns[i + 2].kind == TK_Colon;
+}
+
 
 NodeIdx parse_expr_add(struct Parser* self) {
     NodeIdx left = parse_expr_mul(self);
@@ -98,6 +106,10 @@ static NodeIdx parse_expr_val(struct Parser* self) {
                 return parse_member(self, (NodeIdx)val_idx, PathGet);
             }
             NodeIdx node = (NodeIdx)push_nodes(&self->nodes, Var, (NodeIdx)val_idx, UINT32_MAX);
+            // `func(args)` (inline関数の呼び出し)
+            if (self->idx < self->tkns_len && GET_TKN_KIND(self) == TK_LParen && !is_hole_ahead(self)) {
+                return parse_call_args(self, node);
+            }
             return node == (NodeIdx)UINT32_MAX ? UINT32_MAX : node;
         }
         case TK_NumLiteral: {

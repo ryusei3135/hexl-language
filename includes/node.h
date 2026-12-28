@@ -43,7 +43,7 @@ enum NodeKind: char {
     FieldGet,
     // `Struct::name` left=structの名前, right=nameの名前
     PathGet,
-    // `obj:method(args)` left=FieldGet, right=引数のScopeNode
+    // `obj.method(args)` left=FieldGet, right=引数のScopeNode
     CallExpr,
     // `ret { field: value }` left=FieldInitのScopeNode
     StructLit,

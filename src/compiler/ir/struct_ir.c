@@ -110,13 +110,23 @@ struct Callee {
     uint32_t self_base;
     // 戻り値が構造体ならその番号、違えば -1
     int ret_struct;
+    // inline展開に使う
+    int is_inline;
+    uint32_t func_idx;
+    int instance;
+    int self_def;
 };
+
+struct InlineCtx* inline_ctx = NULL;
 
 // 引数と戻り値の型を、呼び出される側の型引数(`instance`)で読む
 static void read_signature(struct IR* self, struct Callee* c, const uint32_t func_idx, const int instance) {
     const struct Nodes* n = self->nodes;
     const int caller = self->instance;
     self->instance = instance;
+    c->func_idx = func_idx;
+    c->instance = instance;
+    c->is_inline = is_inline_ty(n, self->func_nodes->ret_ty_idx[func_idx], NULL);
     c->ret_ty_idx = self->func_nodes->ret_ty_idx[func_idx];
     while (n->kind[c->ret_ty_idx] == PubTy || n->kind[c->ret_ty_idx] == ModifierTy) {
         c->ret_ty_idx = n->left[c->ret_ty_idx];
@@ -142,6 +152,24 @@ static struct Callee find_callee(struct IR* self, const NodeIdx call_idx, const 
         c.name_idx = self->instances[instance].symbol_idx;
         read_signature(self, &c, (uint32_t)self->instances[instance].func_idx, instance);
         return c;
+    }
+    // `func()` はinline関数だけ
+    if (n->kind[member] == Var) {
+        const char* func = str_table_get(n->left[member]);
+        for (uint32_t i = 0; i < self->func_nodes->node_len; i++) {
+            if (self->func_nodes->generics[i] != UINT32_MAX ||
+                strcmp(str_table_get(self->func_nodes->func_name_idx[i]), func) != 0) {
+                continue;
+            }
+            if (!is_inline_ty(n, self->func_nodes->ret_ty_idx[i], NULL)) {
+                FAIL("`%s()`の形で呼べるのは`inline`関数だけです", func);
+            }
+            struct Callee c = {0};
+            c.name_idx = self->func_nodes->func_name_idx[i];
+            read_signature(self, &c, i, -1);
+            return c;
+        }
+        FAIL("関数がありません: %s", func);
     }
     const NodeIdx obj = n->left[member];
     // 具体化で文字列テーブルが動くので、コピーしておく
@@ -169,6 +197,7 @@ static struct Callee find_callee(struct IR* self, const NodeIdx call_idx, const 
             FAIL("構造体の変数ではありません: %s", str_table_get(obj));
         }
         c.self_base = self->var_table->var_def_idx[slot];
+        c.self_def = def;
     }
 
     // `Data::new()`は、受け取る型か今の型から型引数を決める
@@ -214,6 +243,58 @@ static struct Callee find_callee(struct IR* self, const NodeIdx call_idx, const 
     FAIL("メソッドがありません: %s", name);
 }
 
+// inline関数の本体を呼び出し位置に展開する。`values`は計算済みの引数
+static NodeIdx gen_inline_call(struct IR* self, const struct Callee* c,
+    const NodeIdx* values, const uint32_t dest) {
+    const struct Nodes* n = self->nodes;
+    const char* name = str_table_get(c->name_idx);
+    for (const struct InlineCtx* p = inline_ctx; p != NULL; p = p->parent) {
+        if (p->func_idx == c->func_idx) {
+            FAIL("inline関数は再帰できません: %s", name);
+        }
+    }
+
+    // 本体からは引数だけが見える
+    struct VarTable vars;
+    if (init_var_table(&vars) == ErrMemAllocFailed) {
+        FAIL("メモリの確保に失敗しました");
+    }
+    const int first = c->has_self ? 1 : 0;
+    for (int i = 0; i < c->params_len; i++) {
+        const NodeIdx param_name = n->left[c->params[i]];
+        const int r = i < first
+            ? push_struct_var(&vars, param_name, c->self_def, c->self_base)
+            : push_var_info(&vars, param_name, values[i - first]);
+        if (r == ErrMemAllocFailed) {
+            FAIL("メモリの確保に失敗しました");
+        }
+    }
+
+    struct InlineCtx ctx = {c->func_idx, c->ret_struct, dest, UINT32_MAX, 0, inline_ctx};
+    struct VarTable* caller_vars = self->var_table;
+    const int caller_instance = self->instance;
+    const int caller_ret_struct = self->ret_struct;
+    self->var_table = &vars;
+    self->instance = c->instance;
+    self->ret_struct = c->ret_struct;
+    inline_ctx = &ctx;
+
+    if (gen_scope_expr(self, self->func_nodes->body_start[c->func_idx], c->ret_ty_idx) < 0) {
+        exit(1);
+    }
+
+    inline_ctx = ctx.parent;
+    self->var_table = caller_vars;
+    self->instance = caller_instance;
+    self->ret_struct = caller_ret_struct;
+    del_var_table(&vars);
+
+    if (!ctx.returned && (c->ret_struct >= 0 || n->kind[c->ret_ty_idx] != NullTy)) {
+        FAIL("inline関数に`ret`がありません: %s", name);
+    }
+    return ctx.result;
+}
+
 // `dest`は構造体を返すときの書き込み先。戻り値がスカラーならその値を返す
 static NodeIdx gen_call_ir(struct IR* self, const NodeIdx call_idx, const struct Callee* c, const uint32_t dest) {
     const struct Nodes* n = self->nodes;
@@ -224,7 +305,7 @@ static NodeIdx gen_call_ir(struct IR* self, const NodeIdx call_idx, const struct
         FAIL("引数の数が違います: %s", str_table_get(c->name_idx));
     }
     const int total = c->params_len + (c->ret_struct >= 0);
-    if (total > MAX_ARGS) {
+    if (!c->is_inline && total > MAX_ARGS) {
         FAIL("引数は%d個までです", MAX_ARGS);
     }
 
@@ -236,6 +317,10 @@ static NodeIdx gen_call_ir(struct IR* self, const NodeIdx call_idx, const struct
         if (gen_expr(self, ty_idx, expr, &values[i]) < 0) {
             exit(1);
         }
+    }
+
+    if (c->is_inline) {
+        return gen_inline_call(self, c, values, dest);
     }
 
     if (c->ret_struct >= 0) {
@@ -362,6 +447,12 @@ int gen_struct_def(struct IR* self, const NodeIdx def_var_idx, const NodeIdx val
     }
 
     if (n->kind[ty_idx] == RetTy) {
+        // inline展開中は、呼び出し元が用意した場所に直接書き込む
+        if (inline_ctx != NULL && inline_ctx->ret_struct >= 0) {
+            gen_struct_value(self, inline_ctx->ret_struct, value_idx, inline_ctx->dest);
+            inline_ctx->returned = 1;
+            return 1;
+        }
         if (self->ret_struct < 0) {
             if (n->kind[value_idx] == StructLit) {
                 FAIL("`ret {}`は構造体を返す関数でだけ使えます");

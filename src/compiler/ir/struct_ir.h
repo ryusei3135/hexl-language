@@ -12,3 +12,23 @@ int gen_stmt_call(struct IR* self, const NodeIdx node_idx);
 // 構造体に関する文なら処理して1、違えば0、エラーは負
 int gen_struct_def(struct IR* self, const NodeIdx def_var_idx, const NodeIdx value_idx);
 int gen_params(struct IR* self, const uint32_t func_idx, const NodeIdx ret_ty_idx);
+
+// gen_ir.c
+// 型が`inline:`なら1。`inner`がNULLでなければ`inline:`を外した型を入れる
+int is_inline_ty(const struct Nodes* n, NodeIdx ty_idx, NodeIdx* inner);
+int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const NodeIdx ret_ty_idx);
+
+// 展開中のinline関数
+struct InlineCtx {
+    uint32_t func_idx;
+    // 戻り値が構造体ならその番号、違えば -1
+    int ret_struct;
+    // 構造体を返すときの書き込み先
+    uint32_t dest;
+    // スカラーの戻り値
+    NodeIdx result;
+    int returned;
+    struct InlineCtx* parent;
+};
+// 展開中でなければNULL
+extern struct InlineCtx* inline_ctx;
