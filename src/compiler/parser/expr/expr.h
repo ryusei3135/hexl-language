@@ -37,3 +37,9 @@ void make_param_node(struct Parser* self, const NodeIdx def_name_idx, const Node
             exit(1);\
         }\
     } while (0)
+
+
+// label.c
+NodeIdx make_label_node(struct Parser* self, const NodeIdx def_name_idx);
+// 今の関数のラベルのidを返す。なければ -1
+int get_label_id(const struct Parser* self, const NodeIdx name_idx);

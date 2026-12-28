@@ -24,9 +24,11 @@ static const char* node_kind_name(enum NodeKind kind) {
         case MemStack: return "mem stack";
         case PubTy: return "pub ty";
         case RetTy: return "RetTy";
+        case LabelTy: return "label ty";
         case ContrTy: return "ContrTy";
         case OwnerTy: return "OwnerTy";
         case Generic: return "generic";
+        case Label: return "label";
         case GenericTy: return "GenericTy";
         case InferTy: return "InferTy";
         default: return "Unknown";

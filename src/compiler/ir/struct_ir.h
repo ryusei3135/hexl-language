@@ -30,5 +30,11 @@ struct InlineCtx {
     int returned;
     struct InlineCtx* parent;
 };
+// gen_ir.c
+// 同じ本体を何度も生成する(inline展開やジェネリック)とラベルが重なるので、
+// 本体を生成するたびに番号を振る。`jmp`も今の番号を使う
+extern uint32_t label_scope;
+extern uint32_t label_scope_count;
+
 // 展開中でなければNULL
 extern struct InlineCtx* inline_ctx;

@@ -12,7 +12,7 @@ static int stack_offset(const struct Instructions* ir, const NodeIdx mem_idx) {
     int func = -1;
     int offset = 0;
     for (NodeIdx i = 0; i <= mem_idx; i++) {
-        if (ir->kinds[i] == IRK_Label) {
+        if (ir->kinds[i] == IRK_Label && ir->types[i] == IRT_FUNC) {
             func++;
             // 構造体などの領域の下にスカラー変数を置く
             offset = -(int)ir->val_idx[i];

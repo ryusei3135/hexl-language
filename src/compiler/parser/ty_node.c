@@ -68,7 +68,7 @@ NodeIdx parse_ty_node(struct Parser* self) {
         case TK_Ident:
             // 文字列テーブルからの参照
             ty_name_idx = now_tkn->val_idx;
-
+            
             // `pub 型`: 後ろの型全体を PubTy で包む
             if (strcmp(str_table_get(ty_name_idx), "pub") == 0) {
                 advance_tkn(self);
@@ -83,7 +83,7 @@ NodeIdx parse_ty_node(struct Parser* self) {
                 const NodeIdx inner = parse_value_ty_node(self);
                 return push_nodes(&self->nodes, ModifierTy, inner, ty_name_idx);
             }
-            // `ret`はキーワードではなく型。`*`や`owner`などは付けられない
+            // `ret`はキーワードではなく型
             if (strcmp(str_table_get(ty_name_idx), "ret") == 0) {
                 advance_tkn(self);
                 return push_nodes(&self->nodes, RetTy, 0, 0);

@@ -31,6 +31,8 @@ enum NodeKind: char {
     PubTy,
     // 戻り値を表す型 `ret`
     RetTy,
+    // ラベルの型
+    LabelTy,
     // `name: 型(引数): A: B` の修飾。戻り値の型を書いた順に包む
     // left= base ty
     // right= name idx。`{(expr:expr)*}` (呼び出し側のブロックを受け取る) のときは UINT32_MAX
@@ -39,6 +41,7 @@ enum NodeKind: char {
     // right= name idx
     ContrTy,
     OwnerTy,
+    Label,
     // `obj:name` left=objの名前, right=nameの名前 (str_table)
     FieldGet,
     // `Struct::name` left=structの名前, right=nameの名前

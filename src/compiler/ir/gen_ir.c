@@ -35,6 +35,27 @@ struct InlineVar {
 static struct InlineVar* inline_vars = NULL;
 static uint32_t inline_vars_len = 0;
 
+uint32_t label_scope = 0;
+uint32_t label_scope_count = 0;
+
+// ジャンプ先のラベルを出す。型が`IRT_FUNC`の`IRK_Label`は関数の先頭
+static int gen_label(struct IR* self, const NodeIdx node_idx) {
+    const NodeIdx id = self->nodes->right[node_idx];
+    // `{}`を複数の場所に展開する型の呼び出しでは、同じラベルが2回出る
+    for (uint32_t i = 0; i < self->ssa.ir_len; i++) {
+        if (self->ssa.kinds[i] == IRK_Label && self->ssa.types[i] != IRT_FUNC &&
+            self->ssa.left_idx[i] == id && self->ssa.right_idx[i] == label_scope) {
+            LOG_ERR("同じラベルが2回展開されました");
+            return -1;
+        }
+    }
+    if (push_ssa_ir(&self->ssa, IRK_Label, IRT_I32, UINT32_MAX, id, label_scope) < 0) {
+        LOG_ERR("IR命令の追加に失敗しました");
+        return -1;
+    }
+    return 0;
+}
+
 int is_inline_ty(const struct Nodes* n, NodeIdx ty_idx, NodeIdx* inner) {
     int found = 0;
     while (n->kind[ty_idx] == PubTy || n->kind[ty_idx] == ModifierTy) {
@@ -255,6 +276,11 @@ int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const NodeIdx 
 
         NodeIdx result;
         switch (nodes->kind[stmt_idx]) {
+            case Label:
+                if (gen_label(self, stmt_idx) < 0) {
+                    return -1;
+                }
+                break;
             case DefAllVar: {
                     const NodeIdx def_var_idx = nodes->left[stmt_idx];
                     if (def_var_idx >= (NodeIdx)nodes->node_len ||
@@ -382,6 +408,7 @@ static int gen_func(struct IR* self, const uint32_t i, const NodeIdx symbol_idx)
     self->var_table->len = 0;
     self->count_stack_size = 0;
     self->ret_struct = -1;
+    label_scope = label_scope_count++;
     // ラベルを生成
     const uint32_t label_idx = self->ssa.ir_len;
     if (push_ssa_ir(&self->ssa, IRK_Label, IRT_FUNC, 0, symbol_idx, 0) == -1) {

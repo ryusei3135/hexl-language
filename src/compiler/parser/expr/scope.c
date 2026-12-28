@@ -164,6 +164,16 @@ static void parse_item(struct Parser* self, struct Scopes* stmts, const int top,
         return;
     }
 
+    // `name: label` ラベルは関数の中だけで定義できる
+    if (token->kind == TK_Ident && strcmp(str_table_get(token->val_idx), "label") == 0) {
+        if (top) {
+            LOG_ERR("ラベルは関数の中でだけ定義できます: %s", str_table_get(name_idx));
+            exit(1);
+        }
+        append(stmts, make_label_node(self, name_idx));
+        return;
+    }
+
     const struct Tkn* after = peek_tkn(self);
     // `name: Struct::func()` 型は戻り値の型から推論する
     if (token->kind == TK_Ident && after != NULL && after->kind == TK_ColonColon) {
@@ -217,6 +227,14 @@ static void parse_block(struct Parser* self, struct Scopes* stmts, const int top
             return;
         }
         parse_item(self, stmts, top, block_param);
+    }
+}
+
+// 型の本体は呼び出しごとに展開されるので、ラベルを書くと重複する
+static void reject_labels(const struct Parser* self, const int before, const NodeIdx name_idx) {
+    if ((int)self->label_id != before) {
+        LOG_ERR("型の定義にはラベルを書けません: %s", str_table_get(name_idx));
+        exit(1);
     }
 }
 
@@ -314,7 +332,9 @@ void define_block_ty(struct Parser* self, const NodeIdx name_idx,
             break;
         }
     }
+    const int labels = (int)self->label_id;
     parse_block(self, &stmts, 0, block_param);
+    reject_labels(self, labels, name_idx);
     if (has_hole(self, &stmts)) {
         LOG_ERR("`{(expr:expr)*}`の修飾がある型の本体には`(expr:expr)*`を書けません: %s",
             str_table_get(name_idx));
@@ -342,6 +362,7 @@ void parse_scope_ty(struct Parser* self, const NodeIdx name_idx, struct Scopes* 
         exit(1);
     }
     const uint32_t funcs_len = self->func_nodes.node_len;
+    const int labels = (int)self->label_id;
     parse_block(self, &body, top, UINT32_MAX);
 
     if (has_hole(self, &body)) {
@@ -349,6 +370,7 @@ void parse_scope_ty(struct Parser* self, const NodeIdx name_idx, struct Scopes* 
             LOG_ERR("`(expr:expr)*`を持つ型の中には関数を書けません: %s", str_table_get(name_idx));
             exit(1);
         }
+        reject_labels(self, labels, name_idx);
         define_ty(self, name_idx, &body, (NodeIdx)push_nodes(&self->nodes, NullParam, 0, 0));
     } else if (parent != NULL) {
         for (int i = 0; i < body.len; i++) {
@@ -440,10 +462,14 @@ int parse_param_body(struct Parser* self, const NodeIdx name_idx, const NodeIdx 
     if (init_scopes(&stmts) == -1) {
         exit(1);
     }
+    const int labels = (int)self->label_id;
+    self->label_len = 0;
     parse_block(self, &stmts, 0, UINT32_MAX);
+    self->label_len = 0;
 
     int body = -1;
     if (has_hole(self, &stmts)) {
+        reject_labels(self, labels, name_idx);
         check_ty_params(self, name_idx, param_idx);
         define_ty(self, name_idx, &stmts, param_idx);
     } else {
@@ -466,7 +492,10 @@ int parse_scope_expr(struct Parser* self) {
     if (init_scopes(&stmts) == -1) {
         exit(1);
     }
+    // ラベルはこの関数の中だけで有効
+    self->label_len = 0;
     parse_block(self, &stmts, 0, UINT32_MAX);
+    self->label_len = 0;
     if (has_hole(self, &stmts)) {
         LOG_ERR("戻り値の型がある関数には`(expr:expr)*`を書けません");
         exit(1);

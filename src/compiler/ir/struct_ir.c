@@ -274,6 +274,8 @@ static NodeIdx gen_inline_call(struct IR* self, const struct Callee* c,
     struct VarTable* caller_vars = self->var_table;
     const int caller_instance = self->instance;
     const int caller_ret_struct = self->ret_struct;
+    const uint32_t caller_label_scope = label_scope;
+    label_scope = label_scope_count++;
     self->var_table = &vars;
     self->instance = c->instance;
     self->ret_struct = c->ret_struct;
@@ -285,6 +287,7 @@ static NodeIdx gen_inline_call(struct IR* self, const struct Callee* c,
 
     inline_ctx = ctx.parent;
     self->var_table = caller_vars;
+    label_scope = caller_label_scope;
     self->instance = caller_instance;
     self->ret_struct = caller_ret_struct;
     del_var_table(&vars);

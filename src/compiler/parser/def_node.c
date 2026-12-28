@@ -449,12 +449,21 @@ int parse_def_syntax(struct Parser* self, const int def_name_idx) {
             }    
             break;
         case TK_Ident:
-            if (strcmp(str_table_get(current_tkn(self)->val_idx), "struct") == 0 &&
+            const NodeIdx ty_name_idx = current_tkn(self)->val_idx;
+
+            // ここはトップレベルなのでラベルは定義できない
+            if (strcmp(str_table_get(ty_name_idx), "label") == 0) {
+                LOG_ERR("ラベルは関数の中でだけ定義できます: %s", str_table_get(def_name_idx));
+                exit(1);
+            }
+
+            if (strcmp(str_table_get(ty_name_idx), "struct") == 0 &&
                 peek_tkn(self) != NULL && peek_tkn(self)->kind == TK_LBrace) {
                 advance_tkn(self);
                 parse_struct(self, def_name_idx);
                 break;
             }
+
             const NodeIdx ty_idx = parse_value_ty_node(self);
             TryNull(current_tkn(self));
             const enum TknKind k = current_tkn(self)->kind;

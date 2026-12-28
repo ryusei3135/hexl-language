@@ -48,6 +48,12 @@ int convert_ssa_to_asmcode(
     for (uint32_t i = 0; i < ir->ir_len; i++) {
         switch (ir->kinds[i]) {
             case IRK_Label:
+                // 関数の先頭でなければジャンプ先。`.L`で始まるので関数名と重ならない
+                if (ir->types[i] != IRT_FUNC) {
+                    append_buf_format(".L%u_%u:\n", ir->right_idx[i], ir->left_idx[i]);
+                    push_asmcode_to_stack(self);
+                    break;
+                }
                 fmt_label_asmcode(ir->left_idx[i]);
                 printf("%d sf\n", ir->right_idx[i]);
                 append_buf_format(stack_frame_start(), ir->right_idx[i]);

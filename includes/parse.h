@@ -22,8 +22,16 @@ struct Parser {
     struct Scopes scopes;
     struct FuncNodes func_nodes;
     struct StructDefNodes struct_nodes;
+
     // パース中の構造体か関数のジェネリックのノード。外では NULL
     const struct Scopes* generics;
+
+    // ラベルの名前のidx, ラベルが定義されているか調べる
+    uint32_t* label_str_idx;
+    // ラベルのidを生成するときに何個目かをカウントする
+    uint32_t label_id;
+    uint32_t label_cap;
+    uint32_t label_len;
 };
 
 
@@ -61,3 +69,5 @@ int parse_def_syntax(struct Parser* self, const int def_name_idx);
 int init_parser(struct Parser* self, const struct Tkn* tkns, const size_t tkns_len);
 void del_parser(struct Parser* self);
 void parser(struct Parser*);
+
+int push_label_idx(struct Parser* self, const NodeIdx label_str_idx);
