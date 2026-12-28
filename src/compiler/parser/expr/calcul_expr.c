@@ -88,8 +88,8 @@ static NodeIdx parse_expr_val(struct Parser* self) {
                 }
                 return parse_struct_lit(self, ty);
             }
-            // `obj:field` `obj:method()` `Struct::func()`
-            if (self->idx < self->tkns_len && GET_TKN_KIND(self) == TK_Colon) {
+            // `obj.field` `obj.method()` `Struct::func()`
+            if (self->idx < self->tkns_len && GET_TKN_KIND(self) == TK_Dot) {
                 next_tkn(self);
                 return parse_member(self, (NodeIdx)val_idx, FieldGet);
             }
@@ -130,12 +130,12 @@ static NodeIdx parse_expr_val(struct Parser* self) {
     }
 }
 
-// `obj:` か `Struct::` の後ろを読む。`(`が続けば呼び出し
+// `obj.` か `Struct::` の後ろを読む。`(`が続けば呼び出し
 NodeIdx parse_member(struct Parser* self, const NodeIdx obj_idx, const enum NodeKind kind) {
     const struct Tkn* token = current_tkn(self);
     TryNull(token);
     if (token->kind != TK_Ident) {
-        LOG_ERR("`:`や`::`の後には名前が必要です %s", TK_NAME[token->kind]);
+        LOG_ERR("`.`や`::`の後には名前が必要です %s", TK_NAME[token->kind]);
         exit(1);
     }
     const NodeIdx member =

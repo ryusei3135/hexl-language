@@ -149,7 +149,7 @@ static struct Callee find_callee(struct IR* self, const NodeIdx call_idx, const 
     snprintf(method, sizeof(method), "%s", str_table_get(n->right[member]));
 
     struct Callee c = {0};
-    // `Struct::func()` はselfなし、`var:method()` はselfあり
+    // `Struct::func()` はselfなし、`var.method()` はselfあり
     const int is_path = n->kind[member] == PathGet;
     int def = -1;
     if (is_path) {

@@ -136,6 +136,18 @@ static void parse_item(struct Parser* self, struct Scopes* stmts, const int top,
         append(stmts, parse_member(self, name_idx, PathGet));
         return;
     }
+    // `obj.method()` 戻り値を使わない呼び出し
+    if (!top && token->kind == TK_Dot) {
+        advance_tkn(self);
+        const struct Tkn* paren = peek_tkn(self);
+        if (paren == NULL || paren->kind != TK_LParen) {
+            LOG_ERR("文として書けるのは`obj.method()`の呼び出しだけです: %s",
+                str_table_get(name_idx));
+            exit(1);
+        }
+        append(stmts, parse_member(self, name_idx, FieldGet));
+        return;
+    }
     expect_tkn(self, TK_Colon);
     token = current_tkn(self);
     TryNullExit(token);
@@ -162,12 +174,6 @@ static void parse_item(struct Parser* self, struct Scopes* stmts, const int top,
             exit(1);
         }
         append_def(self, stmts, name_idx, (NodeIdx)push_nodes(&self->nodes, InferTy, 0, 0), call);
-        return;
-    }
-
-    // `obj:method()` 戻り値を使わない呼び出し
-    if (!top && token->kind == TK_Ident && after != NULL && after->kind == TK_LParen) {
-        append(stmts, parse_member(self, name_idx, FieldGet));
         return;
     }
 
