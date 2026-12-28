@@ -48,3 +48,14 @@ NodeIdx make_jmp_node(struct Parser* self, const NodeIdx label_name_idx);
 void resolve_jmps(struct Parser* self);
 void clear_jmps(void);
 int pending_jmp_len(void);
+NodeIdx add_label(struct Parser* self, const NodeIdx def_name_idx);
+
+// scope.c
+void parse_item(struct Parser* self, struct Scopes* stmts, const int top, const NodeIdx block_param);
+void parse_block(struct Parser* self, struct Scopes* stmts, const int top, const NodeIdx block_param);
+
+// chain.c
+int is_chain_call(const struct Parser* self);
+void parse_chain(struct Parser* self, struct Scopes* out);
+int parse_chain_member(struct Parser* self, const NodeIdx owner, const NodeIdx name);
+NodeIdx chain_arg(const NodeIdx name);

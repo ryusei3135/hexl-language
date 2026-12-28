@@ -89,7 +89,11 @@ NodeIdx parse_ty_node(struct Parser* self) {
                 return push_nodes(&self->nodes, RetTy, 0, 0);
             }
             break;
+        case TK_LParen:
+            // 関数の引数を生成
         default:
+        back_tkn(self);
+            printf("%s hhhhh\n", str_table_get(current_tkn(self)->val_idx));
             LOG_ERR("このトークンは型のノードに使えません %s", TK_NAME[now_tkn->kind]);
             exit(1);
     }

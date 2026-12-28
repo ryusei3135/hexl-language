@@ -4,7 +4,6 @@
 
 // `(expr:expr)*` と `a()` の差し込み位置は、それぞれ NullParam と BlockParam で表す
 static void parse_call(struct Parser* self, const NodeIdx name_idx, struct Scopes* stmts);
-static void parse_block(struct Parser* self, struct Scopes* stmts, const int top, const NodeIdx block_param);
 
 static void expect_tkn(struct Parser* self, const enum TknKind kind) {
     const struct Tkn* token = current_tkn(self);
@@ -97,7 +96,7 @@ static void append_def(struct Parser* self, struct Scopes* stmts,
 
 // `{}`の中の1項目を読んで`stmts`に追加する
 // `top`が真ならトップレベルの`{}`の中で、関数も定義できる
-static void parse_item(struct Parser* self, struct Scopes* stmts, const int top, const NodeIdx block_param) {
+void parse_item(struct Parser* self, struct Scopes* stmts, const int top, const NodeIdx block_param) {
     const struct Tkn* token = current_tkn(self);
     TryNullExit(token);
     if (token->kind == TK_LParen) {
@@ -109,6 +108,12 @@ static void parse_item(struct Parser* self, struct Scopes* stmts, const int top,
         exit(1);
     }
     const NodeIdx name_idx = token->val_idx;
+
+    // `if(..) {..}: else {..}`
+    if (!top && is_chain_call(self)) {
+        parse_chain(self, stmts);
+        return;
+    }
 
     token = next_tkn(self);
     TryNullExit(token);
@@ -151,6 +156,12 @@ static void parse_item(struct Parser* self, struct Scopes* stmts, const int top,
     expect_tkn(self, TK_Colon);
     token = current_tkn(self);
     TryNullExit(token);
+
+    // `val: if(..) {..}: else {..}` 値を返す書き方はまだないので、名前は使わない
+    if (!top && is_chain_call(self)) {
+        parse_chain(self, stmts);
+        return;
+    }
 
     // `name: <T>...` はジェネリックの定義
     if (top && token->kind == TK_LAngleBracket) {
@@ -227,7 +238,7 @@ static void parse_item(struct Parser* self, struct Scopes* stmts, const int top,
 }
 
 // `{`から`}`までを読んで`stmts`に集める
-static void parse_block(struct Parser* self, struct Scopes* stmts, const int top, const NodeIdx block_param) {
+void parse_block(struct Parser* self, struct Scopes* stmts, const int top, const NodeIdx block_param) {
     expect_tkn(self, TK_LBrace);
     for (;;) {
         const struct Tkn* token = current_tkn(self);

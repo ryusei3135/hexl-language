@@ -1,0 +1,392 @@
+/*
+*  `if(..) {..}: elif(..) {..}: else {..}` のように連結して呼ぶメンバーの処理
+*  定義ではトークンの位置だけを覚え、呼び出しのたびに本体を読み直して展開する
+*/
+
+#include "parse.h"
+#include "expr.h"
+
+
+#define MAX_CHAIN_PARAMS 6
+
+#define FAIL(...) do { LOG_ERR(__VA_ARGS__); exit(1); } while (0)
+
+struct ChainMember {
+    NodeIdx owner;
+    NodeIdx name;
+    NodeIdx params[MAX_CHAIN_PARAMS];
+    int params_len;
+    // `:block {(expr:expr)*}` の名前。なければ UINT32_MAX
+    NodeIdx block_name;
+    // 呼び出しに`{}`が必要か
+    int takes_block;
+    // 型が`S::end`だけなら1。連結はここで終わる
+    int is_end;
+    // 本体の`{`の位置
+    size_t body;
+};
+
+static struct ChainMember* members = NULL;
+static int members_len = 0;
+
+// `end: label` を持つ構造体の名前
+static NodeIdx* end_owners = NULL;
+static int end_owners_len = 0;
+
+// 展開中のメンバー
+struct Expansion {
+    const struct ChainMember* member;
+    const NodeIdx* args;
+    int serial;
+    int chain_serial;
+};
+static const struct Expansion* expansion = NULL;
+static int serial_count = 0;
+
+
+static int same(const NodeIdx a, const NodeIdx b) {
+    return strcmp(str_table_get(a), str_table_get(b)) == 0;
+}
+
+static int is_word(const struct Tkn* t, const char* word) {
+    return t != NULL && t->kind == TK_Ident && strcmp(str_table_get(t->val_idx), word) == 0;
+}
+
+static const struct Tkn* tkn_at(const struct Parser* self, const size_t offset) {
+    return self->idx + offset < self->tkns_len ? &self->tkns[self->idx + offset] : NULL;
+}
+
+static int kind_at(const struct Parser* self, const size_t offset, const enum TknKind kind) {
+    const struct Tkn* t = tkn_at(self, offset);
+    return t != NULL && t->kind == kind;
+}
+
+static void expect(struct Parser* self, const enum TknKind kind) {
+    const struct Tkn* t = current_tkn(self);
+    TryNullExit(t);
+    if (t->kind != kind) {
+        FAIL("%s がありません -> %s", TK_NAME[kind], TK_NAME[t->kind]);
+    }
+    advance_tkn(self);
+}
+
+static NodeIdx expect_name(struct Parser* self) {
+    const struct Tkn* t = current_tkn(self);
+    TryNullExit(t);
+    if (t->kind != TK_Ident) {
+        FAIL("名前が必要です %s", TK_NAME[t->kind]);
+    }
+    advance_tkn(self);
+    return (NodeIdx)t->val_idx;
+}
+
+static void expect_word(struct Parser* self, const char* word) {
+    const NodeIdx name = expect_name(self);
+    if (strcmp(str_table_get(name), word) != 0) {
+        FAIL("`%s`が必要です: %s", word, str_table_get(name));
+    }
+}
+
+static int has_end_label(const NodeIdx owner) {
+    for (int i = 0; i < end_owners_len; i++) {
+        if (same(end_owners[i], owner)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static const struct ChainMember* find_member(const NodeIdx name, const NodeIdx* owner) {
+    const struct ChainMember* found = NULL;
+    for (int i = 0; i < members_len; i++) {
+        if (!same(members[i].name, name) || (owner != NULL && !same(members[i].owner, *owner))) {
+            continue;
+        }
+        if (found != NULL) {
+            FAIL("同じ名前のメンバーが複数の型にあります: %s", str_table_get(name));
+        }
+        found = &members[i];
+    }
+    return found;
+}
+
+// current_tknから`name(`が始まっていて、`name`が連結できるメンバーなら1
+int is_chain_call(const struct Parser* self) {
+    const struct Tkn* t = tkn_at(self, 0);
+    if (t == NULL || t->kind != TK_Ident || !kind_at(self, 1, TK_LParen)) {
+        return 0;
+    }
+    for (int i = 0; i < members_len; i++) {
+        if (same(members[i].name, (NodeIdx)t->val_idx)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// 本体の`{`から対応する`}`の後ろまで進める
+static void skip_body(struct Parser* self) {
+    int depth = 0;
+    do {
+        const struct Tkn* t = current_tkn(self);
+        TryNullExit(t);
+        depth += t->kind == TK_LBrace ? 1 : t->kind == TK_RBrace ? -1 : 0;
+        advance_tkn(self);
+    } while (depth > 0);
+}
+
+// structの中の`name:`の後ろ。連結のメンバーか`end: label`なら読んで1を返す
+int parse_chain_member(struct Parser* self, const NodeIdx owner, const NodeIdx name) {
+    if (is_word(tkn_at(self, 0), "label")) {
+        if (strcmp(str_table_get(name), "end") != 0) {
+            FAIL("structの中に書けるラベルは`end`だけです: %s", str_table_get(name));
+        }
+        NodeIdx* tmp = realloc(end_owners, sizeof(*tmp) * (size_t)(end_owners_len + 1));
+        if (tmp == NULL) {
+            FAIL("メモリの確保に失敗しました");
+        }
+        end_owners = tmp;
+        end_owners[end_owners_len++] = owner;
+        advance_tkn(self);
+        return 1;
+    }
+
+    // `inline:(..)` `inline:pub(..)` `inline:S::end` `inline:pub S::end`。`inline:int`は普通のメソッド
+    if (!is_word(tkn_at(self, 0), "inline") || !kind_at(self, 1, TK_Colon)) {
+        return 0;
+    }
+    // 連結のメンバーは呼び出し位置に展開するだけなので、`pub`は読み飛ばす
+    const size_t head = is_word(tkn_at(self, 2), "pub") ? 3 : 2;
+    if (!(kind_at(self, head, TK_LParen) || kind_at(self, head + 1, TK_ColonColon))) {
+        return 0;
+    }
+    self->idx += head;
+
+    struct ChainMember m = {.owner = owner, .name = name, .block_name = UINT32_MAX};
+    if (kind_at(self, 0, TK_LParen)) {
+        advance_tkn(self);
+        while (!kind_at(self, 0, TK_RParen)) {
+            if (m.params_len > 0) {
+                expect(self, TK_Comma);
+            }
+            if (m.params_len >= MAX_CHAIN_PARAMS) {
+                FAIL("引数は%d個までです", MAX_CHAIN_PARAMS);
+            }
+            m.params[m.params_len++] = expect_name(self);
+            expect(self, TK_Colon);
+            expect_word(self, "expr");
+        }
+        advance_tkn(self);
+
+        expect(self, TK_Colon);
+        // `block {(expr:expr)*}`
+        if (kind_at(self, 1, TK_LBrace)) {
+            m.block_name = expect_name(self);
+            m.takes_block = 1;
+            expect(self, TK_LBrace);
+            expect(self, TK_LParen);
+            expect_word(self, "expr");
+            expect(self, TK_Colon);
+            expect_word(self, "expr");
+            expect(self, TK_RParen);
+            expect(self, TK_Asterisk);
+            expect(self, TK_RBrace);
+            expect(self, TK_Colon);
+        }
+        // `S|S::end`
+        if (!same(expect_name(self), owner)) {
+            FAIL("連結の型にはこのstructを書きます: %s", str_table_get(owner));
+        }
+        expect(self, TK_Pipe);
+        if (!same(expect_name(self), owner)) {
+            FAIL("連結の型は`S|S::end`の形で書きます");
+        }
+        expect(self, TK_ColonColon);
+        expect_word(self, "end");
+    } else {
+        if (!same(expect_name(self), owner)) {
+            FAIL("終端の型は`%s::end`と書きます", str_table_get(owner));
+        }
+        expect(self, TK_ColonColon);
+        expect_word(self, "end");
+        m.is_end = 1;
+    }
+
+    if (!kind_at(self, 0, TK_LBrace)) {
+        FAIL("メンバーの本体がありません: %s", str_table_get(name));
+    }
+    m.body = self->idx;
+    // 本体の`(expr:expr)*`もブロックを受け取る
+    size_t end = self->idx;
+    skip_body(self);
+    for (; end + 3 < self->idx; end++) {
+        if (self->tkns[end].kind == TK_LParen && is_word(&self->tkns[end + 1], "expr") &&
+            self->tkns[end + 2].kind == TK_Colon) {
+            m.takes_block = 1;
+        }
+    }
+
+    struct ChainMember* tmp = realloc(members, sizeof(*tmp) * (size_t)(members_len + 1));
+    if (tmp == NULL) {
+        FAIL("メモリの確保に失敗しました");
+    }
+    members = tmp;
+    members[members_len++] = m;
+    return 1;
+}
+
+// 展開ごとに別のラベルになる名前を作る。`#`はソースに書けないので重ならない
+static NodeIdx local_name(const char* name, const int serial) {
+    char mangled[256];
+    const int len = snprintf(mangled, sizeof(mangled), "%s#%d", name, serial);
+    const int idx = len < 0 || len >= (int)sizeof(mangled) ? -1 : push_str_table(mangled, (uint32_t)len);
+    if (idx < 0) {
+        FAIL("ラベルの名前を作れません: %s", name);
+    }
+    return (NodeIdx)idx;
+}
+
+static NodeIdx end_name(const NodeIdx owner, const int chain_serial) {
+    char name[256];
+    snprintf(name, sizeof(name), "%s::end", str_table_get(owner));
+    return local_name(name, chain_serial);
+}
+
+// 展開中の本体で、引数の名前なら呼び出し元の式を返す。違えば UINT32_MAX
+NodeIdx chain_arg(const NodeIdx name) {
+    if (expansion != NULL) {
+        for (int i = 0; i < expansion->member->params_len; i++) {
+            if (same(expansion->member->params[i], name)) {
+                return expansion->args[i];
+            }
+        }
+    }
+    return UINT32_MAX;
+}
+
+static void append_node(struct Scopes* list, const NodeIdx node) {
+    if (push_scopes(list, node) < 0) {
+        exit(1);
+    }
+}
+
+static void append_block(struct Scopes* out, const struct Scopes* block) {
+    for (int i = 0; i < block->len; i++) {
+        append_node(out, block->idxs[i]);
+    }
+}
+
+// 本体を呼び出し位置に展開する
+static void expand(struct Parser* self, const struct ChainMember* m, const NodeIdx* args,
+    const struct Scopes* block, const int chain_serial, struct Scopes* out) {
+    const size_t caller = self->idx;
+    const struct Expansion e = {m, args, serial_count++, chain_serial};
+    expansion = &e;
+    self->idx = m->body;
+    expect(self, TK_LBrace);
+    while (!kind_at(self, 0, TK_RBrace)) {
+        const struct Tkn* t = current_tkn(self);
+        TryNullExit(t);
+        // `(expr:expr)*`
+        if (t->kind == TK_LParen) {
+            expect(self, TK_LParen);
+            expect_word(self, "expr");
+            expect(self, TK_Colon);
+            expect_word(self, "expr");
+            expect(self, TK_RParen);
+            expect(self, TK_Asterisk);
+            append_block(out, block);
+            continue;
+        }
+        // `block()`
+        if (t->kind == TK_Ident && m->block_name != UINT32_MAX &&
+            same((NodeIdx)t->val_idx, m->block_name) && kind_at(self, 1, TK_LParen)) {
+            advance_tkn(self);
+            expect(self, TK_LParen);
+            expect(self, TK_RParen);
+            append_block(out, block);
+            continue;
+        }
+        // `S::end: jmp` 連結の終わりへ飛ぶ
+        if (t->kind == TK_Ident && same((NodeIdx)t->val_idx, m->owner) &&
+            kind_at(self, 1, TK_ColonColon) && is_word(tkn_at(self, 2), "end") &&
+            kind_at(self, 3, TK_Colon) && is_word(tkn_at(self, 4), "jmp")) {
+            if (!has_end_label(m->owner)) {
+                FAIL("`end: label`がありません: %s", str_table_get(m->owner));
+            }
+            self->idx += 4;
+            append_node(out, make_jmp_node(self, end_name(m->owner, chain_serial)));
+            continue;
+        }
+        // `name: label` `name: jmp` は展開ごとの名前にする
+        if (t->kind == TK_Ident && kind_at(self, 1, TK_Colon) &&
+            (is_word(tkn_at(self, 2), "label") || is_word(tkn_at(self, 2), "jmp"))) {
+            const NodeIdx name = local_name(str_table_get((NodeIdx)t->val_idx), e.serial);
+            const int is_label = is_word(tkn_at(self, 2), "label");
+            self->idx += 2;
+            append_node(out, is_label ? make_label_node(self, name) : make_jmp_node(self, name));
+            continue;
+        }
+        parse_item(self, out, 0, UINT32_MAX);
+    }
+    expansion = NULL;
+    self->idx = caller;
+}
+
+// `if(..) {..}: elif(..) {..}: else {..}` (current_tknは最初の名前)
+void parse_chain(struct Parser* self, struct Scopes* out) {
+    const int chain_serial = serial_count++;
+    const NodeIdx first = expect_name(self);
+    const struct ChainMember* m = find_member(first, NULL);
+    const NodeIdx owner = m->owner;
+
+    for (;;) {
+        NodeIdx args[MAX_CHAIN_PARAMS];
+        if (m->params_len > 0 || kind_at(self, 0, TK_LParen)) {
+            expect(self, TK_LParen);
+            for (int i = 0; i < m->params_len; i++) {
+                if (i > 0) {
+                    expect(self, TK_Comma);
+                }
+                args[i] = parse_expr_add(self);
+                if (args[i] == UINT32_MAX) {
+                    exit(1);
+                }
+            }
+            expect(self, TK_RParen);
+        }
+
+        struct Scopes block;
+        if (init_scopes(&block) == -1) {
+            exit(1);
+        }
+        if (m->takes_block) {
+            parse_block(self, &block, 0, UINT32_MAX);
+        }
+        // 展開はメンバーの表を増やさないので、`m`はそのまま使える
+        const int is_end = m->is_end;
+        expand(self, m, args, &block, chain_serial, out);
+        del_scopes(&block);
+
+        if (is_end) {
+            break;
+        }
+        if (!kind_at(self, 0, TK_Colon)) {
+            FAIL("`%s`の後ろは`:`で続けて、`%s::end`型のメンバーで終える必要があります",
+                str_table_get(m->name), str_table_get(owner));
+        }
+        advance_tkn(self);
+        const NodeIdx next = expect_name(self);
+        m = find_member(next, &owner);
+        if (m == NULL) {
+            FAIL("`%s`にないメンバーはつなげられません: %s",
+                str_table_get(owner), str_table_get(next));
+        }
+    }
+    if (kind_at(self, 0, TK_Colon)) {
+        FAIL("`%s::end`の後ろには何もつなげられません", str_table_get(owner));
+    }
+    if (has_end_label(owner)) {
+        append_node(out, add_label(self, end_name(owner, chain_serial)));
+    }
+}

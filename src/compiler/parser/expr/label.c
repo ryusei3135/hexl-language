@@ -16,9 +16,16 @@ int get_label_id(const struct Parser* self, const NodeIdx name_idx) {
     return -1;
 }
 
+NodeIdx add_label(struct Parser* self, const NodeIdx def_name_idx);
+
 // ラベルのノードを生成するjmpに使える
 NodeIdx make_label_node(struct Parser* self, const NodeIdx def_name_idx) {
     advance_tkn(self);
+    return add_label(self, def_name_idx);
+}
+
+// トークンを進めずにラベルを登録してノードを作る
+NodeIdx add_label(struct Parser* self, const NodeIdx def_name_idx) {
     if (get_label_id(self, def_name_idx) >= 0) {
         LOG_ERR("ラベルが重複しています: %s", str_table_get(def_name_idx));
         exit(1);

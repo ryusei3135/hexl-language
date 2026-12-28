@@ -86,6 +86,11 @@ static NodeIdx parse_expr_val(struct Parser* self) {
                 LOG_ERR("識別子の値がありません");
                 return UINT32_MAX;
             }
+            // 連結のメンバーを展開中なら、引数は呼び出し元の式に置き換える
+            const NodeIdx arg = chain_arg((NodeIdx)val_idx);
+            if (arg != UINT32_MAX) {
+                return arg;
+            }
             // `Data<int> { field: value }` か `func<int>(args)`
             if (self->idx < self->tkns_len && GET_TKN_KIND(self) == TK_LAngleBracket) {
                 const NodeIdx args = parse_generic_args(self);
