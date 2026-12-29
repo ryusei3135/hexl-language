@@ -1,4 +1,5 @@
 #include <stdarg.h>
+#include <stdint.h>
 
 #include "../asmgen_common.h"
 #include "ir.h"
@@ -372,6 +373,16 @@ static int assemble_load(struct AsmGen* self, const struct Instructions* ir, con
     return 0;
 }
 
+// `$n`の形で、`mov`の即値としてメモリに直接書ける値なら1
+// `movq`の即値は32bitを符号拡張するので、収まらない値はレジスタを経由する
+static int is_imm32(const char* src) {
+    if (src[0] != '$') {
+        return 0;
+    }
+    const long long value = strtoll(src + 1, NULL, 10);
+    return value >= INT32_MIN && value <= INT32_MAX;
+}
+
 static int assemble_store(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
     const NodeIdx val = ir->right_idx[idx];
     const enum InstructionType val_ty = value_type(ir, val);
@@ -379,27 +390,38 @@ static int assemble_store(struct AsmGen* self, const struct Instructions* ir, co
     if (src == NULL) {
         return -1;
     }
-    // rax, rcxは退避して作業に使う。値はraxを壊す前にrcxへ符号拡張で移す
-    EMIT("pushq %%rax");
-    EMIT("pushq %%rcx");
-    const char* extend = src[0] == '$' || val_ty == IRT_I64 ? "movq"
-        : val_ty == IRT_I8 ? "movsbq" : "movslq";
-    EMIT("%s %s, %%rcx", extend, src);
-    free(src);
-
     const enum InstructionType ty = ir->types[idx];
-    const char* reg = x64_register_map[convert_irtype_to_opsize(ty)][1];
     const char suffix = convert_irtype_to_suffix(ty);
     const uint32_t base = ir->val_idx[idx];
     const int offset = (int)ir->left_idx[idx];
-    if (base & IR_INDIRECT) {
-        EMIT("movq %d(%%rbp), %%rax", -(int)(base & ~IR_INDIRECT));
-        EMIT("mov%c %%%s, %d(%%rax)", suffix, reg, offset);
-    } else {
-        EMIT("mov%c %%%s, %d(%%rbp)", suffix, reg, offset - (int)base);
+
+    // 即値はそのまま書き込む。それ以外はraxを壊す前にrcxへ符号拡張で移す
+    const int imm = is_imm32(src);
+    const char* operand = src;
+    char reg[8];
+    if (!imm) {
+        EMIT("pushq %%rcx");
+        const char* extend = src[0] == '$' || val_ty == IRT_I64 ? "movq"
+            : val_ty == IRT_I8 ? "movsbq" : "movslq";
+        EMIT("%s %s, %%rcx", extend, src);
+        snprintf(reg, sizeof(reg), "%%%s",
+            x64_register_map[convert_irtype_to_opsize(ty)][1]);
+        operand = reg;
     }
-    EMIT("popq %%rcx");
-    EMIT("popq %%rax");
+
+    if (base & IR_INDIRECT) {
+        // 書き込み先のアドレスを置くためにraxを退避する
+        EMIT("pushq %%rax");
+        EMIT("movq %d(%%rbp), %%rax", -(int)(base & ~IR_INDIRECT));
+        EMIT("mov%c %s, %d(%%rax)", suffix, operand, offset);
+        EMIT("popq %%rax");
+    } else {
+        EMIT("mov%c %s, %d(%%rbp)", suffix, operand, offset - (int)base);
+    }
+    if (!imm) {
+        EMIT("popq %%rcx");
+    }
+    free(src);
     release_dead_reg(ir, val, idx);
     return 0;
 }
