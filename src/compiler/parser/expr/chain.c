@@ -20,7 +20,7 @@ struct ChainMember {
     NodeIdx block_name;
     // 呼び出しに`{}`が必要か
     int takes_block;
-    // 型が`S::end`だけなら1。連結はここで終わる
+    // 型が`S::end`だけか、型を省略したら1。連結はここで終わる
     int is_end;
     // 本体の`{`の位置
     size_t body;
@@ -176,9 +176,9 @@ int parse_chain_member(struct Parser* self, const NodeIdx owner, const NodeIdx n
         }
         advance_tkn(self);
 
-        expect(self, TK_Colon);
-        // `block {(expr:expr)*}`
-        if (kind_at(self, 1, TK_LBrace)) {
+        // `: block {(expr:expr)*}`
+        if (kind_at(self, 0, TK_Colon) && kind_at(self, 2, TK_LBrace)) {
+            advance_tkn(self);
             m.block_name = expect_name(self);
             m.takes_block = 1;
             expect(self, TK_LBrace);
@@ -189,18 +189,22 @@ int parse_chain_member(struct Parser* self, const NodeIdx owner, const NodeIdx n
             expect(self, TK_RParen);
             expect(self, TK_Asterisk);
             expect(self, TK_RBrace);
-            expect(self, TK_Colon);
         }
-        // `S|S::end`
-        if (!same(expect_name(self), owner)) {
-            FAIL("連結の型にはこのstructを書きます: %s", str_table_get(owner));
+        // `: S|S::end`。型を省略したメンバーは、後ろに何もつなげない
+        if (kind_at(self, 0, TK_Colon)) {
+            advance_tkn(self);
+            if (!same(expect_name(self), owner)) {
+                FAIL("連結の型にはこのstructを書きます: %s", str_table_get(owner));
+            }
+            expect(self, TK_Pipe);
+            if (!same(expect_name(self), owner)) {
+                FAIL("連結の型は`S|S::end`の形で書きます");
+            }
+            expect(self, TK_ColonColon);
+            expect_word(self, "end");
+        } else {
+            m.is_end = 1;
         }
-        expect(self, TK_Pipe);
-        if (!same(expect_name(self), owner)) {
-            FAIL("連結の型は`S|S::end`の形で書きます");
-        }
-        expect(self, TK_ColonColon);
-        expect_word(self, "end");
     } else {
         if (!same(expect_name(self), owner)) {
             FAIL("終端の型は`%s::end`と書きます", str_table_get(owner));

@@ -168,7 +168,7 @@ void release_dead_reg(const struct Instructions* ir, const NodeIdx val, const No
     }
 }
 
-// `jmp`のアセンブリコードを出力。IRK_JmpIfは値が1のときだけ飛ぶ
+// `jmp`のアセンブリコードを出力。IRK_JmpIfは値が0のときだけ飛ぶ
 int assemble_jmp_code(const struct Instructions* ir, const NodeIdx idx) {
     const NodeIdx scope = ir->right_idx[idx];
     const NodeIdx id = ir->left_idx[idx];
@@ -184,7 +184,7 @@ int assemble_jmp_code(const struct Instructions* ir, const NodeIdx idx) {
         search_node_is_val(ir, val, &def_idx) == OK_ConstNum) {
         const NodeIdx literal = ir->kinds[def_idx] == IRK_Mov
             ? ir->left_idx[def_idx] : ir->val_idx[def_idx];
-        if (strtoll(str_table_get(literal), NULL, 10) == 1) {
+        if (strtoll(str_table_get(literal), NULL, 10) == 0) {
             append_buf_format("jmp .L%u_%u\n", scope, id);
         }
         return 0;
@@ -195,7 +195,7 @@ int assemble_jmp_code(const struct Instructions* ir, const NodeIdx idx) {
     if (src == NULL) {
         return -1;
     }
-    append_buf_format("cmp%c $1, %s\n    je .L%u_%u\n",
+    append_buf_format("cmp%c $0, %s\n    je .L%u_%u\n",
         convert_irtype_to_suffix(ty), src, scope, id);
     free(src);
     release_dead_reg(ir, val, idx);

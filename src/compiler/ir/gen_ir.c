@@ -56,7 +56,7 @@ static int gen_label(struct IR* self, const NodeIdx node_idx) {
     return 0;
 }
 
-// `label: jmp`。条件があれば値が1のときだけ飛ぶ
+// `label: jmp`。条件があれば値が0のときだけ飛ぶ
 static int gen_jmp(struct IR* self, const NodeIdx node_idx) {
     if (inline_ctx != NULL) {
         // inline展開は`ret`で生成を打ち切るので、飛び越える流れを作れない
