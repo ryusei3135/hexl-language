@@ -371,9 +371,10 @@ void parse_chain(struct Parser* self, struct Scopes* out) {
         if (is_end) {
             break;
         }
+        // `S|S::end`で次のメンバーを呼ばなければ、`S::end`としてここで終える
+        // 後ろの`S::end: label`の展開はループの外で行う
         if (!kind_at(self, 0, TK_Colon)) {
-            FAIL("`%s`の後ろは`:`で続けて、`%s::end`型のメンバーで終える必要があります",
-                str_table_get(m->name), str_table_get(owner));
+            break;
         }
         advance_tkn(self);
         const NodeIdx next = expect_name(self);
