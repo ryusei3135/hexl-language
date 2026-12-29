@@ -32,7 +32,7 @@ static void del_instructions(struct Instructions* self) {
 
 // `Instruction`のスタックフレームを初期化
 static int init_ir_stack_frame(struct Instructions* self) {
-    self->stack_frame = aligned_alloc(64, sizeof(enum OpSize *) * INIT_MALLOC_MEM_LEN);
+    self->stack_frame = malloc(sizeof(enum OpSize *) * INIT_MALLOC_MEM_LEN);
     if (self->stack_frame == NULL) {
         return ErrMemAllocFailed;
     }
@@ -54,8 +54,8 @@ static int init_ir_stack_frame(struct Instructions* self) {
 static int init_instructions(struct Instructions* ir) {
     ir->ir_len = 0;
     ir->ir_cap = 0;
-    ir->kinds = (enum InstructionKind*)aligned_alloc(64, sizeof(enum InstructionKind) * INIT_MALLOC_MEM_LEN);
-    ir->types = (enum InstructionType*)aligned_alloc(64, sizeof(enum InstructionType) * INIT_MALLOC_MEM_LEN);
+    ir->kinds = (enum InstructionKind*)malloc(sizeof(enum InstructionKind) * INIT_MALLOC_MEM_LEN);
+    ir->types = (enum InstructionType*)malloc(sizeof(enum InstructionType) * INIT_MALLOC_MEM_LEN);
     ir->val_idx = MALLOC_NODE_IDX;
     ir->left_idx = MALLOC_NODE_IDX;
     ir->right_idx = MALLOC_NODE_IDX;

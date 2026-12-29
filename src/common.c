@@ -7,7 +7,7 @@
 #include "common.h"
 
 
-#define INIT_MAP_LEN 64
+#define INIT_MAP_LEN 8
 
 
 struct StrTable str_table;
@@ -15,8 +15,8 @@ struct StrTable str_table;
 // テーブルを初期化する関数
 int init_str_table(void) {
     del_str_table();
-    str_table.table_start = (uint32_t*)aligned_alloc(64, sizeof(uint32_t) * INIT_MAP_LEN);
-    str_table.val_len = (uint32_t*)aligned_alloc(64, sizeof(uint32_t) * INIT_MAP_LEN);
+    str_table.table_start = (uint32_t*)malloc(sizeof(uint32_t) * INIT_MAP_LEN);
+    str_table.val_len = (uint32_t*)malloc(sizeof(uint32_t) * INIT_MAP_LEN);
     if (str_table.table_start == NULL || str_table.val_len == NULL) {
         del_str_table();
         return -1;

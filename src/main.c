@@ -27,7 +27,7 @@ static int run(const char* src, size_t len) {
     }
     const struct Tkn* t = lex_tkns();
 
-    alignas(64) struct Parser parser_data = {0};
+    struct Parser parser_data = {0};
     if (init_parser(&parser_data, t, lex_tkns_len()) == -1) {
         lex_del();
         del_str_table();
@@ -38,7 +38,7 @@ static int run(const char* src, size_t len) {
     // print_nodes(&parser_data.nodes);
     // print_func_node(&parser_data.func_nodes, &parser_data.nodes);
 
-    alignas(64) struct IR ir;
+    struct IR ir;
     // irを初期化 IRの処理が終わるまで、nodeなどのメモリは解放してはいけない
     int r = init_IR(
         &ir, 
@@ -62,7 +62,7 @@ static int run(const char* src, size_t len) {
         return -1;
     }
     print_ir(&ir.ssa);
-    alignas(64) struct AsmGen asmgen;
+    struct AsmGen asmgen;
     if (init_asmgen(&asmgen, X86_64) == -1) {
         lex_del();
         del_str_table();
