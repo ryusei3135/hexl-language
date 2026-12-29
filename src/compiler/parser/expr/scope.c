@@ -109,7 +109,7 @@ void parse_item(struct Parser* self, struct Scopes* stmts, const int top, const 
     }
     const NodeIdx name_idx = token->val_idx;
 
-    // `if(..) {..}: else {..}`
+    // `S::if(..) {..}: else {..}`
     if (!top && is_chain_call(self)) {
         parse_chain(self, stmts);
         return;
@@ -157,7 +157,7 @@ void parse_item(struct Parser* self, struct Scopes* stmts, const int top, const 
     token = current_tkn(self);
     TryNullExit(token);
 
-    // `val: if(..) {..}: else {..}` 値を返す書き方はまだないので、名前は使わない
+    // `val: S::if(..) {..}: else {..}` 値を返す書き方はまだないので、名前は使わない
     if (!top && is_chain_call(self)) {
         parse_chain(self, stmts);
         return;

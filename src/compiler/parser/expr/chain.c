@@ -1,5 +1,5 @@
 /*
-*  `if(..) {..}: elif(..) {..}: else {..}` のように連結して呼ぶメンバーの処理
+*  `S::if(..) {..}: elif(..) {..}: else {..}` のように連結して呼ぶメンバーの処理
 *  定義ではトークンの位置だけを覚え、呼び出しのたびに本体を読み直して展開する
 */
 
@@ -110,18 +110,16 @@ static const struct ChainMember* find_member(const NodeIdx name, const NodeIdx* 
     return found;
 }
 
-// current_tknから`name(`が始まっていて、`name`が連結できるメンバーなら1
+// current_tknから`S::name(`が始まっていて、`S`の`name`が連結できるメンバーなら1
+// 普通の構造体と同じで、最初の呼び出しには構造体の名前が必要
 int is_chain_call(const struct Parser* self) {
-    const struct Tkn* t = tkn_at(self, 0);
-    if (t == NULL || t->kind != TK_Ident || !kind_at(self, 1, TK_LParen)) {
+    if (!kind_at(self, 0, TK_Ident) || !kind_at(self, 1, TK_ColonColon) ||
+        !kind_at(self, 2, TK_Ident) || !kind_at(self, 3, TK_LParen)) {
         return 0;
     }
-    for (int i = 0; i < members_len; i++) {
-        if (same(members[i].name, (NodeIdx)t->val_idx)) {
-            return 1;
-        }
-    }
-    return 0;
+    const NodeIdx owner = (NodeIdx)tkn_at(self, 0)->val_idx;
+    const NodeIdx name = (NodeIdx)tkn_at(self, 2)->val_idx;
+    return find_member(name, &owner) != NULL;
 }
 
 // 本体の`{`から対応する`}`の後ろまで進める
@@ -333,12 +331,13 @@ static void expand(struct Parser* self, const struct ChainMember* m, const NodeI
     self->idx = caller;
 }
 
-// `if(..) {..}: elif(..) {..}: else {..}` (current_tknは最初の名前)
+// `S::if(..) {..}: elif(..) {..}: else {..}` (current_tknは構造体の名前`S`)
+// 2つ目以降は同じ構造体のメンバーなので`S::`を付けない
 void parse_chain(struct Parser* self, struct Scopes* out) {
     const int chain_serial = serial_count++;
-    const NodeIdx first = expect_name(self);
-    const struct ChainMember* m = find_member(first, NULL);
-    const NodeIdx owner = m->owner;
+    const NodeIdx owner = expect_name(self);
+    expect(self, TK_ColonColon);
+    const struct ChainMember* m = find_member(expect_name(self), &owner);
 
     for (;;) {
         NodeIdx args[MAX_CHAIN_PARAMS];
