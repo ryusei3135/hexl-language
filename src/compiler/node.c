@@ -228,6 +228,7 @@ const char* get_node_kind_txt(const enum NodeKind kind) {
         [ModifierTy] = "modifier ty", [ContrTy] = "contr ty", [OwnerTy] = "owner ty",
         [FieldGet] = "field get", [PathGet] = "path get", [CallExpr] = "call", [StructLit] = "struct literal",
         [FieldInit] = "field init", [Jmp] = "jmp", [Generic] = "generic", [GenericTy] = "generic ty", [InferTy] = "infer ty",
+        [Assign] = "assign",
     };
     const size_t i = (size_t)(unsigned char)kind;
 

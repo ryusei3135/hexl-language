@@ -68,6 +68,63 @@ static NodeIdx load(struct IR* self, const enum InstructionType ty, const uint32
     return val;
 }
 
+// `name: mut: 型 = value` 再代入できるように、値はスタックに置く
+int gen_mut_def(struct IR* self, const NodeIdx name_idx, const NodeIdx ty_idx, const NodeIdx value_idx) {
+    const NodeIdx inner = value_ty(self, ty_idx);
+    const enum InstructionType ty = scalar_ty(self, inner);
+    NodeIdx value;
+    if (gen_expr(self, inner, value_idx, &value) < 0) {
+        exit(1);
+    }
+    const uint32_t base = alloc_object(self, 8);
+    emit(self, IRK_Store, ty, base, 0, value);
+    if (push_var_info(self->var_table, name_idx, base) == ErrMemAllocFailed) {
+        return ErrMemAllocFailed;
+    }
+    self->var_table->var_struct[self->var_table->len - 1] = VAR_MUT(ty);
+    return 0;
+}
+
+// mut変数は参照するたびに読み直す
+int gen_mut_load(struct IR* self, const NodeIdx ty_idx, const int slot, NodeIdx* out_value) {
+    const enum InstructionType declared = (enum InstructionType)VAR_MUT(self->var_table->var_struct[slot]);
+    const enum InstructionType ty = scalar_ty(self, ty_idx);
+    if (resolve_ty_byte(resolve_ty_opsize(ty)) > resolve_ty_byte(resolve_ty_opsize(declared))) {
+        FAIL("型のサイズが合いません: %s", str_table_get(self->var_table->var_name_idx[slot]));
+    }
+    *out_value = load(self, ty, self->var_table->var_def_idx[slot], 0);
+    return 0;
+}
+
+// `name = value`
+int gen_assign(struct IR* self, const NodeIdx name_idx, const NodeIdx value_idx) {
+    const int slot = find_var(self->var_table, name_idx);
+    if (slot < 0) {
+        FAIL("未定義の変数です: %s", str_table_get(name_idx));
+    }
+    if (!IS_VAR_MUT(self->var_table->var_struct[slot])) {
+        FAIL("`mut`ではないので再代入できません: %s", str_table_get(name_idx));
+    }
+    const enum InstructionType ty = (enum InstructionType)VAR_MUT(self->var_table->var_struct[slot]);
+    const uint32_t base = self->var_table->var_def_idx[slot];
+
+    const char* ty_name = ty == IRT_I8 ? "char" : ty == IRT_I64 ? "i64" : "int";
+    const int name = push_str_table(ty_name, (uint32_t)strlen(ty_name));
+    if (name < 0) {
+        return ErrMemAllocFailed;
+    }
+    const int ty_idx = push_nodes(self->nodes, TyName, (NodeIdx)name, UINT32_MAX);
+    if (ty_idx < 0) {
+        return ErrMemAllocFailed;
+    }
+    NodeIdx value;
+    if (gen_expr(self, (NodeIdx)ty_idx, value_idx, &value) < 0) {
+        exit(1);
+    }
+    emit(self, IRK_Store, ty, base, 0, value);
+    return 0;
+}
+
 int gen_field_get(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx* out_value) {
     const NodeIdx obj = self->nodes->left[node_idx];
     const int slot = find_var(self->var_table, obj);

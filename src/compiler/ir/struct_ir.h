@@ -5,7 +5,14 @@
 // gen_ir.c
 int gen_expr(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx* out_value);
 
+// VarTableの`var_struct`が`VAR_MUT(型)`以下ならmut変数。`var_def_idx`はスタックのbase
+#define VAR_MUT(ty) (-3 - (int)(ty))
+#define IS_VAR_MUT(v) ((v) <= -3)
+
 // struct_ir.c
+int gen_mut_def(struct IR* self, const NodeIdx name_idx, const NodeIdx ty_idx, const NodeIdx value_idx);
+int gen_mut_load(struct IR* self, const NodeIdx ty_idx, const int slot, NodeIdx* out_value);
+int gen_assign(struct IR* self, const NodeIdx name_idx, const NodeIdx value_idx);
 int gen_field_get(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx* out_value);
 int gen_value_call(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx* out_value);
 int gen_stmt_call(struct IR* self, const NodeIdx node_idx);

@@ -172,6 +172,16 @@ int is_inline_ty(const struct Nodes* n, NodeIdx ty_idx, NodeIdx* inner) {
     return found;
 }
 
+// 型が`mut:`なら1。`inner`には`mut:`を外した型を入れる
+static int is_mut_ty(const struct Nodes* n, const NodeIdx ty_idx, NodeIdx* inner) {
+    if (n->kind[ty_idx] != ModifierTy || n->right[ty_idx] == UINT32_MAX ||
+        strcmp(str_table_get(n->right[ty_idx]), "mut") != 0) {
+        return 0;
+    }
+    *inner = n->left[ty_idx];
+    return 1;
+}
+
 static int define_inline_var(struct IR* self, const NodeIdx name_idx,
     const NodeIdx ty_idx, const NodeIdx value_idx) {
     const struct Nodes* nodes = self->nodes;
@@ -264,6 +274,9 @@ int gen_expr(struct IR* self, const NodeIdx expr_ty_idx, const NodeIdx node_idx,
             }
             if (self->var_table->var_struct[var_slot] == VAR_INLINE) {
                 return expand_inline_var(self, var_def_idx, out_value);
+            }
+            if (IS_VAR_MUT(self->var_table->var_struct[var_slot])) {
+                return gen_mut_load(self, ty_idx, var_slot, out_value);
             }
             // 変数はすでに値IDを持っているので、命令を増やさずそのまま使う
             *out_value = var_def_idx;
@@ -402,6 +415,14 @@ int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const NodeIdx 
                     }
 
                     NodeIdx inner_ty;
+                    if (is_mut_ty(nodes, ty_idx, &inner_ty)) {
+                        const int r = gen_mut_def(self, nodes->left[def_var_idx],
+                            inner_ty, nodes->right[stmt_idx]);
+                        if (r < 0) {
+                            return r;
+                        }
+                        break;
+                    }
                     if (is_inline_ty(nodes, ty_idx, &inner_ty)) {
                         const int r = define_inline_var(self, nodes->left[def_var_idx],
                             inner_ty, nodes->right[stmt_idx]);
@@ -474,6 +495,9 @@ int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const NodeIdx 
                         }
                     }
                 }
+                break;
+            case Assign:
+                TRY_GEN_EXPR(gen_assign(self, nodes->left[stmt_idx], nodes->right[stmt_idx]));
                 break;
             // 戻り値を使わないメソッドの呼び出し
             case CallExpr:

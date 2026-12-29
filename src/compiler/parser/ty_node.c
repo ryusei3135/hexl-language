@@ -76,7 +76,9 @@ NodeIdx parse_ty_node(struct Parser* self) {
                 return push_nodes(&self->nodes, PubTy, inner, UINT32_MAX);
             }
             // `inline:型`: 呼び出し元(参照元)で展開する。ModifierTy で包む
-            if (strcmp(str_table_get(ty_name_idx), "inline") == 0 &&
+            // `mut:型`: 再代入できる変数。同じく ModifierTy で包む
+            if ((strcmp(str_table_get(ty_name_idx), "inline") == 0 ||
+                 strcmp(str_table_get(ty_name_idx), "mut") == 0) &&
                 peek_tkn(self) != NULL && peek_tkn(self)->kind == TK_Colon) {
                 advance_tkn(self);
                 advance_tkn(self);

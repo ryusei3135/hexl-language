@@ -32,6 +32,7 @@ static const char* node_kind_name(enum NodeKind kind) {
         case Jmp: return "jmp";
         case GenericTy: return "GenericTy";
         case InferTy: return "InferTy";
+        case Assign: return "assign";
         default: return "Unknown";
     }
 }

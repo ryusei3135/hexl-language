@@ -153,6 +153,16 @@ void parse_item(struct Parser* self, struct Scopes* stmts, const int top, const 
         append(stmts, parse_member(self, name_idx, FieldGet));
         return;
     }
+    // `name = value` 再代入
+    if (!top && token->kind == TK_Equal) {
+        advance_tkn(self);
+        const NodeIdx value = parse_expr_add(self);
+        if (value == UINT32_MAX) {
+            exit(1);
+        }
+        append(stmts, (NodeIdx)push_nodes(&self->nodes, Assign, name_idx, value));
+        return;
+    }
     expect_tkn(self, TK_Colon);
     token = current_tkn(self);
     TryNullExit(token);
