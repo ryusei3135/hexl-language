@@ -67,6 +67,7 @@ int convert_ssa_to_asmcode(
             case IRK_Sub:
             case IRK_Mul:
             case IRK_Div:
+                printf("%d jjjjjj\n", i);
                 push_space_for_buf();
                 if (assemble_calcul_asmcode(ir, i) == -1)
                     return -1;

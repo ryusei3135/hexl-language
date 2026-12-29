@@ -8,8 +8,8 @@ enum EmitAsmKind {
     X86_64,
 };
 
-#define STACK_ASMCODE_CAP 1024
-#define BUF_SIZE 128
+#define STACK_ASMCODE_CAP 8192
+#define BUF_SIZE 1024
 
 struct AsmGen {
     enum EmitAsmKind emit_kind;

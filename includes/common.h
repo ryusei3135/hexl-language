@@ -4,6 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <stdalign.h>
+#include <omp.h>
 
 
 struct StrTable {
@@ -31,7 +33,7 @@ extern struct StrTable str_table;
 typedef unsigned int NodeIdx;
 
 
-#define INIT_MALLOC_MEM_LEN (16)
+#define INIT_MALLOC_MEM_LEN (64)
 // NodeIdxのメモリの再確保のコード
 #define REALLOC_NODE_IDX(tmp, ptr) \
     typeof(ptr) (tmp) = _Generic((ptr), \
@@ -40,7 +42,7 @@ typedef unsigned int NodeIdx;
         int*:      (int*)realloc((ptr), sizeof(int) * (size_t)new_cap) \
     )
 
-#define MALLOC_NODE_IDX (NodeIdx*)malloc(sizeof(NodeIdx) * INIT_MALLOC_MEM_LEN)
+#define MALLOC_NODE_IDX (NodeIdx*)aligned_alloc(64, sizeof(NodeIdx) * INIT_MALLOC_MEM_LEN)
 
 #define LOG_ERR(fmt, ...) \
     fprintf(stderr, "[%s:%d (%s)] " fmt "\n", __FILE__, __LINE__, __func__, ##__VA_ARGS__)
