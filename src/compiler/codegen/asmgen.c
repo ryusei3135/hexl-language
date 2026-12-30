@@ -102,6 +102,10 @@ int init_asmgen(struct AsmGen* self, enum EmitAsmKind kind) {
     self->func_label_cap = INIT_MALLOC_MEM_LEN;
     self->func_label_len = 0;
 
+    self->fixups = NULL;
+    self->fixup_cap = 0;
+    self->fixup_len = 0;
+
     self->stack_code_len = 0;
     self->asm_code[0] = '\0';
     buf_len = 0;
@@ -117,7 +121,11 @@ void del_asmgen(struct AsmGen* self) {
     free(self->asm_code);
     free(self->hdr_code);
     free(self->func_label_idx);
+    free(self->fixups);
 
+    self->hdr_code = NULL;
+    self->func_label_idx = NULL;
+    self->fixups = NULL;
     self->asm_code = NULL;
     self->asm_code_len = 0;
     self->asm_code_cap = 0;
@@ -127,8 +135,9 @@ void del_asmgen(struct AsmGen* self) {
 // 関数のidxを追加
 int add_func_idx_info(struct AsmGen* self, const NodeIdx func_idx) {
     if (self->func_label_cap <= self->func_label_len) {
-        int new_cap = self->func_label_cap + INIT_MALLOC_MEM_LEN;
-        REALLOC_NODE_IDX(tmp, self->func_label_idx);
+        uint32_t new_cap = self->func_label_cap + INIT_MALLOC_MEM_LEN;
+        struct FuncOffData* tmp = (struct FuncOffData*)realloc(
+            self->func_label_idx, sizeof(struct FuncOffData) * (size_t)new_cap);
         if (tmp == NULL) {
             return ErrMemAllocFailed;
         }
@@ -138,7 +147,9 @@ int add_func_idx_info(struct AsmGen* self, const NodeIdx func_idx) {
     }
 
     self->func_label_idx[self->func_label_len].idx = func_idx;
-    self->func_label_idx[self->func_label_len].off = self->asm_code_len;
+    // まだヒープに移していない分も数える
+    self->func_label_idx[self->func_label_len].off = self->asm_code_len + self->stack_code_len;
+    self->func_label_len++;
     return 0;
 }
 
@@ -148,7 +159,7 @@ int push_hdr_byte_code(struct AsmGen* self, const char* bytecode, StrLen len) {
         int new_cap = self->hdr_code_cap + INIT_MALLOC_MEM_LEN + len;
         char* tmp = (char*)realloc(self->hdr_code, new_cap);
         if (tmp == NULL) {
-            free(self->hdr_code);
+            // 解放は del_asmgen で行う
             return ErrMemAllocFailed;
         }
 

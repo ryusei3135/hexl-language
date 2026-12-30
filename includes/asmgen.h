@@ -19,6 +19,26 @@ struct FuncOffData {
     uint32_t off;
 };
 
+enum FixupKind {
+    // `call`の飛び先を埋める
+    FX_Call,
+    // `jmp`, `je`の飛び先を埋める
+    FX_Jmp,
+    // ジャンプ先のラベルの位置
+    FX_Label,
+};
+
+struct Fixup {
+    enum FixupKind kind;
+    // FX_Labelならラベルの位置、それ以外は埋める4バイトの位置
+    uint32_t pos;
+    // FX_Callの関数名 (str_table)
+    NodeIdx name;
+    // FX_Jmp, FX_Labelのラベル
+    uint32_t scope;
+    uint32_t id;
+};
+
 struct AsmGen {
     enum EmitAsmKind emit_kind;
     char* asm_code;
@@ -36,6 +56,10 @@ struct AsmGen {
     struct FuncOffData* func_label_idx;
     uint32_t func_label_cap;
     uint32_t func_label_len;
+    // 後で埋める飛び先とラベルの位置
+    struct Fixup* fixups;
+    uint32_t fixup_cap;
+    uint32_t fixup_len;
 };
 
 

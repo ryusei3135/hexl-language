@@ -9,7 +9,7 @@
 static const char* one_operand_fmt = "%s %s\n";
 
 // `mem_idx` の IRK_Mem 命令が確保した場所の、rbpからのオフセット
-static int stack_offset(const struct Instructions* ir, const NodeIdx mem_idx) {
+int stack_offset(const struct Instructions* ir, const NodeIdx mem_idx) {
     int func = -1;
     int offset = 0;
     for (NodeIdx i = 0; i <= mem_idx; i++) {
@@ -25,7 +25,7 @@ static int stack_offset(const struct Instructions* ir, const NodeIdx mem_idx) {
 }
 
 // 値 `val` がスタック上の変数なら、その IRK_Mem 命令の位置を返す。違えば -1
-static int find_stack_def(const struct Instructions* ir, const NodeIdx val) {
+int find_stack_def(const struct Instructions* ir, const NodeIdx val) {
     for (NodeIdx i = 0; i < ir->ir_len; i++) {
         if (ir->kinds[i] == IRK_Mem && ir->val_idx[i] == val) {
             return (int)i;
@@ -35,7 +35,7 @@ static int find_stack_def(const struct Instructions* ir, const NodeIdx val) {
 }
 
 // 値の型を、それを定義した命令から取得する。スタック変数は元の値の型
-static enum InstructionType value_type(const struct Instructions* ir, const NodeIdx val) {
+enum InstructionType value_type(const struct Instructions* ir, const NodeIdx val) {
     const int mem = find_stack_def(ir, val);
     if (mem != -1) {
         return value_type(ir, ir->right_idx[mem]);

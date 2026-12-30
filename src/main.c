@@ -8,17 +8,23 @@
 #include "asmgen.h"
 #include "debug/debug.h"
 
+#include <sys/stat.h>
+
 
 static int write_asm_code(struct AsmGen* result, const enum EmitCodeKind kind) {
     if (kind == EK_ByteCodeElfX64) {
-        FILE *fp = fopen("a.s", "wb");
+        FILE *fp = fopen("a.out", "wb");
         if (fp == NULL) {
             perror("a.out");
             return 1;
         }
-        fwrite(result->hdr_code, sizeof(char), result->hdr_code_len, fp);
-        fwrite(result->asm_code, sizeof(char), result->asm_code_len, fp);
-        fclose(fp);
+        const int ok =
+            fwrite(result->hdr_code, sizeof(char), result->hdr_code_len, fp) == result->hdr_code_len &&
+            fwrite(result->asm_code, sizeof(char), result->asm_code_len, fp) == result->asm_code_len;
+        if (fclose(fp) != 0 || !ok || chmod("a.out", 0755) != 0) {
+            perror("a.out");
+            return 1;
+        }
         return 0;
     }
 
@@ -33,7 +39,7 @@ static int write_asm_code(struct AsmGen* result, const enum EmitCodeKind kind) {
     return 0;
 }
 
-static int run(const char* src, size_t len) {
+static int run(const char* src, size_t len, const enum EmitCodeKind emit_kind) {
     if (lexer(src, len) == -1) {
         return -1;
     }
@@ -82,9 +88,10 @@ static int run(const char* src, size_t len) {
         del_parser(&parser_data);
         return -1;
     }
-    if (convert_global_def_asmcode(&asmgen, &ir.ssa) == -1 ||
-        convert_ssa_to_asmcode(&asmgen, &ir.ssa, EK_AsmCode) == -1 ||
-        write_asm_code(&asmgen, EK_AsmCode) != 0) {
+    // `.globl`はアセンブリコードにだけ必要
+    if ((emit_kind == EK_AsmCode && convert_global_def_asmcode(&asmgen, &ir.ssa) == -1) ||
+        convert_ssa_to_asmcode(&asmgen, &ir.ssa, emit_kind) == -1 ||
+        write_asm_code(&asmgen, emit_kind) != 0) {
         del_asmgen(&asmgen);
         lex_del();
         del_str_table();
@@ -102,7 +109,15 @@ static int run(const char* src, size_t len) {
     return 0;
 }
 
-int main(void) {
+// 引数なしなら`a.s`、`--elf`なら実行ファイル`a.out`を出力する
+int main(int argc, char** argv) {
+    enum EmitCodeKind emit_kind = EK_AsmCode;
+    if (argc == 2 && strcmp(argv[1], "--elf") == 0) {
+        emit_kind = EK_ByteCodeElfX64;
+    } else if (argc != 1) {
+        fprintf(stderr, "usage: %s [--elf]\n", argv[0]);
+        return 1;
+    }
     FILE* file = fopen("test.hexl", "rb");
     if (file == NULL) {
         perror("test.hexl");
@@ -155,7 +170,7 @@ int main(void) {
     }
 
     src[len] = '\0';
-    int rc = run(src, len);
+    int rc = run(src, len, emit_kind);
     free(src);
     return rc == 0 ? 0 : 1;
 }

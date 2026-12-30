@@ -30,6 +30,17 @@ enum OperandKind search_node_is_val(
     NodeIdx* instruction_idx
 );
 
+// assemble/emit_asmcode.c
+int stack_offset(const struct Instructions* ir, const NodeIdx mem_idx);
+int find_stack_def(const struct Instructions* ir, const NodeIdx val);
+enum InstructionType value_type(const struct Instructions* ir, const NodeIdx val);
+
+// assemble/emit_bytecode.c
+int assemble_start_bytecode(struct AsmGen* self);
+int assemble_label_bytecode(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx);
+int assemble_bytecode(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx);
+int link_bytecode(struct AsmGen* self, const struct Instructions* ir);
+
 // asmgen.c
 int add_func_idx_info(struct AsmGen* self, const NodeIdx func_idx);
 

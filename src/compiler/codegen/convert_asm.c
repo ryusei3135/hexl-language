@@ -42,7 +42,7 @@ static void reserve_fixed_regs(void) {
 }
 
 // 生成する対象が、機械語の場合、idxとoffsetを登録
-static inline void record_func_and_label(
+static inline int record_func_and_label(
     struct AsmGen* self, 
     const struct Instructions* ir, 
     const uint32_t idx,
@@ -54,7 +54,7 @@ static inline void record_func_and_label(
         if (ir->types[idx] != IRT_FUNC) {
             append_buf_format(".L%u_%u:\n", ir->right_idx[idx], ir->left_idx[idx]);
             push_asmcode_to_stack(self);
-            return;
+            return 0;
         }
         fmt_label_asmcode(ir->left_idx[idx]);
         append_buf_format(stack_frame_start(), ir->right_idx[idx]);
@@ -66,9 +66,25 @@ static inline void record_func_and_label(
     }
     // 機械語を生成 
     else {
-        // 関数のidxを登録
-        add_func_idx_info(self, idx);
+        if (assemble_label_bytecode(self, ir, idx) == -1) {
+            return -1;
+        }
+        if (ir->types[idx] == IRT_FUNC) {
+            init_reg_allocator(16);
+            reserve_fixed_regs();
+        }
     }
+    return 0;
+}
+
+// ELFヘッダとプログラムヘッダを作成
+static int make_elf_headers(struct AsmGen* self) {
+    const struct Elf64_Ehdr ehdr = gen_elf_header();
+    if (push_hdr_byte_code(self, make_ehdr_bytecode(&ehdr), sizeof(ehdr)) != 0) {
+        return -1;
+    }
+    const struct Elf64_Phdr phdr = gen_elf_phdr(sizeof(ehdr) + sizeof(struct Elf64_Phdr) + self->asm_code_len);
+    return push_hdr_byte_code(self, make_phdr_bytecode(&phdr), sizeof(phdr)) != 0 ? -1 : 0;
 }
 
 int convert_ssa_to_asmcode(
@@ -79,11 +95,23 @@ int convert_ssa_to_asmcode(
     init_reg_allocator(16);
     reserve_fixed_regs();
 
+    // エントリポイントはコードの先頭
+    if (emit_kind == EK_ByteCodeElfX64 && assemble_start_bytecode(self) == -1) {
+        return -1;
+    }
+
     for (uint32_t i = 0; i < ir->ir_len; i++) {
+        // ラベル以外の機械語はまとめて処理する
+        if (emit_kind == EK_ByteCodeElfX64 && ir->kinds[i] != IRK_Label) {
+            if (assemble_bytecode(self, ir, i) == -1)
+                return -1;
+            continue;
+        }
         switch (ir->kinds[i]) {
             case IRK_Label:
                 // ラベルの情報を登録
-                record_func_and_label(self, ir, i, emit_kind);
+                if (record_func_and_label(self, ir, i, emit_kind) == -1)
+                    return -1;
                 break;
             case IRK_Add:
             case IRK_Sub:
@@ -138,22 +166,15 @@ int convert_ssa_to_asmcode(
         }
     }
 
+    if (emit_kind == EK_ByteCodeElfX64) {
+        if (link_bytecode(self, ir) == -1) {
+            return -1;
+        }
+        return make_elf_headers(self);
+    }
+
     push_asmcode_to_heap(self, self->stack_asmcode, self->stack_code_len);
     printf("書き込み:\n %s\n\n", self->asm_code);
-
-    switch (emit_kind) {
-        case EK_ByteCodeElfX64:
-            // elfヘッダを作成
-            const struct Elf64_Ehdr ehdr = gen_elf_header();
-            char* ehdr_code = make_ehdr_bytecode(&ehdr);
-            push_hdr_byte_code(self, ehdr_code, sizeof(ehdr));
-            // elfプログラムヘッダを作成
-            const struct Elf64_Phdr phdr = gen_elf_phdr(self->asm_code_len + 64 + 56);
-            char* phdr_code = make_phdr_bytecode(&phdr);
-            push_hdr_byte_code(self, phdr_code, sizeof(phdr));
-        case EK_AsmCode:
-            break;
-    }
 
     return 0;
 }
