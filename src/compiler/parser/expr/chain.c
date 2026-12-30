@@ -48,7 +48,7 @@ static int same(const NodeIdx a, const NodeIdx b) {
     return strcmp(str_table_get(a), str_table_get(b)) == 0;
 }
 
-static int is_word(const struct Tkn* t, const char* word) {
+static int is_word(const struct Tkn*restrict t, const char*restrict word) {
     return t != NULL && t->kind == TK_Ident && strcmp(str_table_get(t->val_idx), word) == 0;
 }
 
@@ -80,7 +80,7 @@ static NodeIdx expect_name(struct Parser* self) {
     return (NodeIdx)t->val_idx;
 }
 
-static void expect_word(struct Parser* self, const char* word) {
+static void expect_word(struct Parser*restrict self, const char*restrict word) {
     const NodeIdx name = expect_name(self);
     if (strcmp(str_table_get(name), word) != 0) {
         FAIL("`%s`が必要です: %s", word, str_table_get(name));
@@ -272,15 +272,15 @@ static void append_node(struct Scopes* list, const NodeIdx node) {
     }
 }
 
-static void append_block(struct Scopes* out, const struct Scopes* block) {
+static void append_block(struct Scopes*restrict out, const struct Scopes*restrict block) {
     for (int i = 0; i < block->len; i++) {
         append_node(out, block->idxs[i]);
     }
 }
 
 // 本体を呼び出し位置に展開する
-static void expand(struct Parser* self, const struct ChainMember* m, const NodeIdx* args,
-    const struct Scopes* block, const int chain_serial, struct Scopes* out) {
+static void expand(struct Parser*restrict self, const struct ChainMember*restrict m, const NodeIdx*restrict args,
+    const struct Scopes*restrict block, const int chain_serial, struct Scopes*restrict out) {
     const size_t caller = self->idx;
     const struct Expansion e = {m, args, serial_count++, chain_serial};
     expansion = &e;
@@ -337,7 +337,7 @@ static void expand(struct Parser* self, const struct ChainMember* m, const NodeI
 
 // `S::if(..) {..}: elif(..) {..}: else {..}` (current_tknは構造体の名前`S`)
 // 2つ目以降は同じ構造体のメンバーなので`S::`を付けない
-void parse_chain(struct Parser* self, struct Scopes* out) {
+void parse_chain(struct Parser*restrict self, struct Scopes*restrict out) {
     const int chain_serial = serial_count++;
     const NodeIdx owner = expect_name(self);
     expect(self, TK_ColonColon);

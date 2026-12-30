@@ -57,7 +57,7 @@ int x64_leave(struct AsmGen* self);
 int x64_ret(struct AsmGen* self);
 int x64_syscall(struct AsmGen* self);
 // 飛び先は後で`x64_patch_rel32`で埋める。`pos`は埋める4バイトの位置
-int x64_jmp(struct AsmGen* self, uint32_t* pos);
-int x64_je(struct AsmGen* self, uint32_t* pos);
-int x64_call(struct AsmGen* self, uint32_t* pos);
+int x64_jmp(struct AsmGen *restrict self, uint32_t *restrict pos);
+int x64_je(struct AsmGen *restrict self, uint32_t *restrict pos);
+int x64_call(struct AsmGen *restrict self, uint32_t *restrict pos);
 void x64_patch_rel32(struct AsmGen* self, const uint32_t pos, const uint32_t target);

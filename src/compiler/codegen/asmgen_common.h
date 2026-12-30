@@ -25,9 +25,9 @@ void fmt_register(const int reg_txt);
 
 // search_node.c
 enum OperandKind search_node_is_val(
-    const struct Instructions* ir,
+    const struct Instructions*restrict ir,
     const NodeIdx idx,
-    NodeIdx* instruction_idx
+    NodeIdx*restrict instruction_idx
 );
 
 // assemble/emit_asmcode.c
@@ -37,16 +37,16 @@ enum InstructionType value_type(const struct Instructions* ir, const NodeIdx val
 
 // assemble/emit_bytecode.c
 int assemble_start_bytecode(struct AsmGen* self);
-int assemble_label_bytecode(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx);
-int assemble_bytecode(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx);
-int link_bytecode(struct AsmGen* self, const struct Instructions* ir);
+int assemble_label_bytecode(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx);
+int assemble_bytecode(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx);
+int link_bytecode(struct AsmGen*restrict self, const struct Instructions*restrict ir);
 
 // asmgen.c
 int add_func_idx_info(struct AsmGen* self, const NodeIdx func_idx);
 
-int push_hdr_byte_code(struct AsmGen* self, const char* bytecode, StrLen len);
+int push_hdr_byte_code(struct AsmGen*restrict, const char*restrict, StrLen len);
 
-int push_asmcode_to_heap(struct AsmGen* self, const char* push_code, StrLen len);
+int push_asmcode_to_heap(struct AsmGen*restrict self, const char*restrict push_code, StrLen len);
 int append_buf_format(const char* format, ...);
 void save_buf_len(void);
 // save_buf_len後に追記された文字列を複製して返す。戻り値は呼び出し側でfreeする。

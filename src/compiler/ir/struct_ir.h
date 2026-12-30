@@ -18,15 +18,15 @@ int gen_expr(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx, Node
 // 型ノードがポインタ(`int*`)ならその型、違えば 0
 uint32_t ptr_ty_of(const struct IR* self, NodeIdx ty_idx);
 // 型が`want`のポインタになる式を生成する
-void gen_ptr_value(struct IR* self, const uint32_t want, const NodeIdx expr, NodeIdx* out_value);
+void gen_ptr_value(struct IR*restrict self, const uint32_t want, const NodeIdx expr, NodeIdx*restrict out_value);
 int gen_ptr_def(struct IR* self, const NodeIdx name_idx, const uint32_t ptr_ty, const NodeIdx value_idx);
-int gen_deref(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx* out_value);
+int gen_deref(struct IR*restrict self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx*restrict out_value);
 int gen_deref_assign(struct IR* self, const NodeIdx ptr_idx, const NodeIdx value_idx);
 int gen_mut_def(struct IR* self, const NodeIdx name_idx, const NodeIdx ty_idx, const NodeIdx value_idx);
-int gen_mut_load(struct IR* self, const NodeIdx ty_idx, const int slot, NodeIdx* out_value);
+int gen_mut_load(struct IR*restrict self, const NodeIdx ty_idx, const int slot, NodeIdx*restrict out_value);
 int gen_assign(struct IR* self, const NodeIdx name_idx, const NodeIdx value_idx);
-int gen_field_get(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx* out_value);
-int gen_value_call(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx* out_value);
+int gen_field_get(struct IR*restrict self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx*restrict out_value);
+int gen_value_call(struct IR*restrict self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx*restrict out_value);
 int gen_stmt_call(struct IR* self, const NodeIdx node_idx);
 // 構造体に関する文なら処理して1、違えば0、エラーは負
 int gen_struct_def(struct IR* self, const NodeIdx def_var_idx, const NodeIdx value_idx);
@@ -34,7 +34,7 @@ int gen_params(struct IR* self, const uint32_t func_idx, const NodeIdx ret_ty_id
 
 // gen_ir.c
 // 型が`inline:`なら1。`inner`がNULLでなければ`inline:`を外した型を入れる
-int is_inline_ty(const struct Nodes* n, NodeIdx ty_idx, NodeIdx* inner);
+int is_inline_ty(const struct Nodes*restrict n, NodeIdx ty_idx, NodeIdx*restrict inner);
 int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const NodeIdx ret_ty_idx);
 
 // 展開中のinline関数

@@ -71,8 +71,8 @@ static struct Instance* new_instance(struct IR* self) {
 }
 
 // 型引数のScopeNodeを読み、今の型引数を当てはめて`args`に入れる
-static uint32_t read_type_args(const struct IR* self, const NodeIdx list, const uint32_t expected,
-    const char* name, NodeIdx* args) {
+static uint32_t read_type_args(const struct IR*restrict self, const NodeIdx list, const uint32_t expected,
+    const char*restrict name, NodeIdx*restrict args) {
     const struct Nodes* nodes = self->nodes;
     const uint32_t len = nodes->right[list];
     if (len != expected || len > MAX_GENERICS) {
@@ -133,7 +133,7 @@ int instantiate_func(struct IR* self, const NodeIdx callee_idx) {
 }
 
 // `template_idx`を`args`で具体化する。作成済みならそれを返す
-static int instantiate(struct IR* self, const int template_idx, const NodeIdx* args, const uint32_t len) {
+static int instantiate(struct IR*restrict self, const int template_idx, const NodeIdx*restrict args, const uint32_t len) {
     struct StructDefNodes* sn = self->struct_def_node;
 
     char name[256];

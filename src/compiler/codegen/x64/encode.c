@@ -26,7 +26,7 @@ static void put_le(struct Insn* in, uint64_t v, const int bytes) {
     }
 }
 
-static int flush(struct AsmGen* self, const struct Insn* in) {
+static int flush(struct AsmGen *restrict self, const struct Insn *restrict in) {
     return push_asmcode_to_heap(self, (const char*)in->b, (size_t)in->len);
 }
 
@@ -57,7 +57,7 @@ static int needs_rex_for_byte(const int reg) {
 
 // REXプレフィックス、オペコード、ModRMを出力する
 // `ext`はModRMのregの欄(レジスタか、オペコードの拡張)
-static void put_modrm(struct Insn* in, const int size, const uint8_t* op, const int op_len,
+static void put_modrm(struct Insn *restrict in, const int size, const uint8_t *restrict op, const int op_len,
     const int ext, const int ext_is_reg, const struct X64Opnd rm) {
     uint8_t rex = 0x40;
     if (size == 8) rex |= 8;
@@ -297,26 +297,26 @@ int x64_syscall(struct AsmGen* self) {
 }
 
 // オペコードの後ろに、仮の4バイトのオフセットを置く
-static int branch(struct AsmGen* self, struct Insn in, uint32_t* pos) {
+static int branch(struct AsmGen *restrict self, struct Insn in, uint32_t *restrict pos) {
     *pos = (uint32_t)(self->asm_code_len + (size_t)in.len);
     put_le(&in, 0, 4);
     return flush(self, &in);
 }
 
-int x64_jmp(struct AsmGen* self, uint32_t* pos) {
+int x64_jmp(struct AsmGen *restrict self, uint32_t *restrict pos) {
     struct Insn in = {0};
     put8(&in, 0xE9);
     return branch(self, in, pos);
 }
 
-int x64_je(struct AsmGen* self, uint32_t* pos) {
+int x64_je(struct AsmGen *restrict self, uint32_t *restrict pos) {
     struct Insn in = {0};
     put8(&in, 0x0F);
     put8(&in, 0x84);
     return branch(self, in, pos);
 }
 
-int x64_call(struct AsmGen* self, uint32_t* pos) {
+int x64_call(struct AsmGen *restrict self, uint32_t *restrict pos) {
     struct Insn in = {0};
     put8(&in, 0xE8);
     return branch(self, in, pos);

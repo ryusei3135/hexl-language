@@ -19,9 +19,9 @@ NodeIdx parse_member(struct Parser* self, const NodeIdx obj_idx, const enum Node
 
 // scope.c
 NodeIdx parse_struct_lit(struct Parser* self, const NodeIdx ty_idx);
-int push_scope_node(struct Parser* self, const struct Scopes* list);
+int push_scope_node(struct Parser*restrict self, const struct Scopes*restrict list);
 int parse_scope_expr(struct Parser* self);
-void parse_scope_ty(struct Parser* self, const NodeIdx name_idx, struct Scopes* parent, const int top);
+void parse_scope_ty(struct Parser*restrict self, const NodeIdx name_idx, struct Scopes*restrict parent, const int top);
 
 int parse_param_body(struct Parser* self, const NodeIdx name_idx, const NodeIdx param_idx);
 
@@ -51,11 +51,11 @@ int pending_jmp_len(void);
 NodeIdx add_label(struct Parser* self, const NodeIdx def_name_idx);
 
 // scope.c
-void parse_item(struct Parser* self, struct Scopes* stmts, const int top, const NodeIdx block_param);
-void parse_block(struct Parser* self, struct Scopes* stmts, const int top, const NodeIdx block_param);
+void parse_item(struct Parser*restrict self, struct Scopes*restrict stmts, const int top, const NodeIdx block_param);
+void parse_block(struct Parser*restrict self, struct Scopes*restrict stmts, const int top, const NodeIdx block_param);
 
 // chain.c
 int is_chain_call(const struct Parser* self);
-void parse_chain(struct Parser* self, struct Scopes* out);
+void parse_chain(struct Parser*restrict self, struct Scopes*restrict out);
 int parse_chain_member(struct Parser* self, const NodeIdx owner, const NodeIdx name);
 NodeIdx chain_arg(const NodeIdx name);

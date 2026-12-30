@@ -45,7 +45,7 @@ struct IR {
 
 // ここで、パーサーで作った情報はすべて解放する
 void del_IR(struct IR* ir);
-int init_IR(struct IR* ir, struct Nodes* n, struct Scopes* s, struct FuncNodes* f, struct StructDefNodes* sn);
+int init_IR(struct IR*restrict ir, struct Nodes*restrict n, struct Scopes*restrict s, struct FuncNodes*restrict f, struct StructDefNodes*restrict sn);
 int gen_ssa_ir(struct IR* ir);
 int make_new_stack_frame(struct Instructions* self);
 int push_global_def(struct Instructions* self, const NodeIdx def_idx);

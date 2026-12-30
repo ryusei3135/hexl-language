@@ -91,5 +91,5 @@ int init_asmgen(struct AsmGen* asmgen, enum EmitAsmKind kind);
 void del_asmgen(struct AsmGen* asmgen);
 
 // convert_asm.c
-int convert_global_def_asmcode(struct AsmGen* self, const struct Instructions* ir);
-int convert_ssa_to_asmcode(struct AsmGen* self,const struct Instructions* ir, const enum EmitCodeKind);
+int convert_global_def_asmcode(struct AsmGen*restrict self, const struct Instructions*restrict ir);
+int convert_ssa_to_asmcode(struct AsmGen*restrict self,const struct Instructions*restrict ir, const enum EmitCodeKind);

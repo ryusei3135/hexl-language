@@ -34,8 +34,8 @@ static struct X64Opnd reg64(const int reg) {
 }
 
 // `emit_asmcode.c`の`make_operand`に対応する
-static int get_operand(const struct Instructions* ir, const NodeIdx val,
-    const enum InstructionType use_ty, struct X64Opnd* out) {
+static int get_operand(const struct Instructions*restrict ir, const NodeIdx val,
+    const enum InstructionType use_ty, struct X64Opnd*restrict out) {
     const int mem = find_stack_def(ir, val);
     if (mem != -1) {
         if (type_size(use_ty) > type_size(value_type(ir, val))) {
@@ -116,7 +116,7 @@ static int calc_div(struct AsmGen* self, const int size,
     return x64_pop(self, RAX);
 }
 
-int assemble_calcul_bytecode(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
+int assemble_calcul_bytecode(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
     const enum InstructionType ty = ir->types[idx];
     if (ty != IRT_I32 && ty != IRT_I64) {
         LOG_ERR("計算できる型はintとi64だけです");
@@ -146,7 +146,7 @@ int assemble_calcul_bytecode(struct AsmGen* self, const struct Instructions* ir,
 }
 
 // IRK_Ret
-static int assemble_ret(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
+static int assemble_ret(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
     const NodeIdx val = ir->left_idx[idx];
     const enum InstructionType ty = ir->types[idx];
     struct X64Opnd src;
@@ -170,7 +170,7 @@ static int assemble_ret(struct AsmGen* self, const struct Instructions* ir, cons
 }
 
 // IRK_Mem: 元の値(right_idx)をスタックに書き込む
-static int assemble_stack_var(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
+static int assemble_stack_var(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
     if (ir->types[idx] != IRT_STACK) {
         LOG_ERR("未対応");
         return -1;
@@ -201,7 +201,7 @@ static int assemble_stack_var(struct AsmGen* self, const struct Instructions* ir
     return 0;
 }
 
-static int assemble_load(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
+static int assemble_load(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
     const int reg = alloc_reg(ir->val_idx[idx]);
     TRY(reg);
     const int size = type_size(ir->types[idx]);
@@ -226,7 +226,7 @@ static int load_rcx(struct AsmGen* self, const enum InstructionType value_ty, co
     return x64_movsx64(self, value_ty == IRT_I8 ? 1 : 4, src, RCX);
 }
 
-static int assemble_store(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
+static int assemble_store(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
     const NodeIdx val = ir->right_idx[idx];
     const enum InstructionType val_ty = value_type(ir, val);
     struct X64Opnd src;
@@ -259,7 +259,7 @@ static int assemble_store(struct AsmGen* self, const struct Instructions* ir, co
     return 0;
 }
 
-static int assemble_addr(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
+static int assemble_addr(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
     const int reg = alloc_reg(ir->val_idx[idx]);
     TRY(reg);
     TRY(x64_lea(self, local(-(int)ir->left_idx[idx]), reg));
@@ -275,7 +275,7 @@ static int pointer_reg(const NodeIdx ptr) {
     return reg;
 }
 
-static int assemble_load_ptr(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
+static int assemble_load_ptr(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
     const NodeIdx ptr = ir->left_idx[idx];
     const int src = pointer_reg(ptr);
     TRY(src);
@@ -288,7 +288,7 @@ static int assemble_load_ptr(struct AsmGen* self, const struct Instructions* ir,
     return 0;
 }
 
-static int assemble_store_ptr(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
+static int assemble_store_ptr(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
     const NodeIdx ptr = ir->val_idx[idx];
     const NodeIdx val = ir->right_idx[idx];
     const int ptr_reg = pointer_reg(ptr);
@@ -330,7 +330,7 @@ static int push_fixup(struct AsmGen* self, const struct Fixup fixup) {
     return 0;
 }
 
-static int assemble_call(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
+static int assemble_call(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
     // 呼び出し先で壊れるので、使用中のレジスタをすべて退避する
     int saved[64];
     int saved_len = 0;
@@ -402,7 +402,7 @@ static int assemble_call(struct AsmGen* self, const struct Instructions* ir, con
 }
 
 // IRK_Jmp, IRK_JmpIf。IRK_JmpIfは値が0のときだけ飛ぶ
-static int assemble_jmp(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
+static int assemble_jmp(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
     struct Fixup fixup = {.kind = FX_Jmp, .scope = ir->right_idx[idx], .id = ir->left_idx[idx]};
     if (ir->kinds[idx] == IRK_Jmp) {
         TRY(x64_jmp(self, &fixup.pos));
@@ -463,7 +463,7 @@ int assemble_label_bytecode(
     return x64_alu(self, XA_Sub, 8, x64_imm((int64_t)ir->right_idx[idx]), reg64(RSP));
 }
 
-int assemble_bytecode(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
+int assemble_bytecode(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
     switch (ir->kinds[idx]) {
         case IRK_Add:
         case IRK_Sub:
@@ -506,7 +506,7 @@ int assemble_bytecode(struct AsmGen* self, const struct Instructions* ir, const 
 }
 
 // 名前が`name`の関数の位置。なければ -1
-static int64_t find_func_off(const struct AsmGen* self, const struct Instructions* ir, const NodeIdx name) {
+static int64_t find_func_off(const struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx name) {
     for (uint32_t i = 0; i < self->func_label_len; i++) {
         const NodeIdx label = self->func_label_idx[i].idx;
         if (strcmp(str_table_get(ir->left_idx[label]), str_table_get(name)) == 0) {
@@ -517,7 +517,7 @@ static int64_t find_func_off(const struct AsmGen* self, const struct Instruction
 }
 
 // `call`と`jmp`の飛び先を埋める
-int link_bytecode(struct AsmGen* self, const struct Instructions* ir) {
+int link_bytecode(struct AsmGen*restrict self, const struct Instructions*restrict ir) {
     for (uint32_t i = 0; i < self->fixup_len; i++) {
         const struct Fixup* f = &self->fixups[i];
         if (f->kind == FX_Label) {

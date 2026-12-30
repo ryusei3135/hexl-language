@@ -78,10 +78,10 @@ static const char* instruction_type_name(enum InstructionType type) {
 
 
 static void print_param_tree(
-    const struct Nodes* nodes,
+    const struct Nodes*restrict nodes,
     NodeIdx idx,
     int depth,
-    const char* edge
+    const char*restrict edge
 ) {
     for (int i = 0; i < depth; i++) {
         printf("  ");
@@ -126,7 +126,7 @@ static void print_param_tree(
     }
 }
 
-void print_func_node(const struct FuncNodes* func_nodes, const struct Nodes* nodes) {
+void print_func_node(const struct FuncNodes*restrict func_nodes, const struct Nodes*restrict nodes) {
     for (uint32_t i = 0; i < func_nodes->node_len; i++) {
         const char* val = str_table_get(func_nodes->func_name_idx[i]);
         printf("Function[%u]: %s\n", i, val != NULL ? val : "<invalid>");

@@ -256,7 +256,7 @@ void del_IR(struct IR* self) {
 }
 
 
-int init_IR(struct IR* self, struct Nodes* n, struct Scopes* s, struct FuncNodes* f, struct StructDefNodes* sn) {
+int init_IR(struct IR*restrict self, struct Nodes*restrict n, struct Scopes*restrict s, struct FuncNodes*restrict f, struct StructDefNodes*restrict sn) {
     // 確保が失敗した場合、パーサーで作成したメモリをすべて解放する
     // だがパーサー本体は海保しない
     if (init_instructions(&self->ssa) == ErrMemAllocFailed) {

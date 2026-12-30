@@ -160,7 +160,7 @@ static int check_jmps(const struct IR* self, const uint32_t start) {
     return 0;
 }
 
-int is_inline_ty(const struct Nodes* n, NodeIdx ty_idx, NodeIdx* inner) {
+int is_inline_ty(const struct Nodes*restrict n, NodeIdx ty_idx, NodeIdx*restrict inner) {
     int found = 0;
     while (n->kind[ty_idx] == PubTy || n->kind[ty_idx] == ModifierTy) {
         if (n->kind[ty_idx] == ModifierTy && n->right[ty_idx] != UINT32_MAX &&
@@ -176,7 +176,7 @@ int is_inline_ty(const struct Nodes* n, NodeIdx ty_idx, NodeIdx* inner) {
 }
 
 // 型が`mut:`なら1。`inner`には`mut:`を外した型を入れる
-static int is_mut_ty(const struct Nodes* n, const NodeIdx ty_idx, NodeIdx* inner) {
+static int is_mut_ty(const struct Nodes*restrict n, const NodeIdx ty_idx, NodeIdx*restrict inner) {
     if (n->kind[ty_idx] != ModifierTy || n->right[ty_idx] == UINT32_MAX ||
         strcmp(str_table_get(n->right[ty_idx]), "mut") != 0) {
         return 0;
@@ -224,7 +224,7 @@ static int define_inline_var(struct IR* self, const NodeIdx name_idx,
 }
 
 // 参照した位置に式を展開する。名前は定義した時点のものを使う
-static int expand_inline_var(struct IR* self, const uint32_t idx, NodeIdx* out_value) {
+static int expand_inline_var(struct IR*restrict self, const uint32_t idx, NodeIdx*restrict out_value) {
     // 展開中に`inline_vars`が伸びることがあるのでコピーする
     struct InlineVar var = inline_vars[idx];
     struct VarTable* caller_vars = self->var_table;
@@ -243,7 +243,7 @@ static void del_inline_vars(void) {
     inline_vars_len = 0;
 }
 
-int gen_expr(struct IR* self, const NodeIdx expr_ty_idx, const NodeIdx node_idx, NodeIdx* out_value) {
+int gen_expr(struct IR*restrict self, const NodeIdx expr_ty_idx, const NodeIdx node_idx, NodeIdx*restrict out_value) {
     const struct Nodes* nodes = self->nodes;
     if (node_idx >= (NodeIdx)nodes->node_len) {
         LOG_ERR("ir生成中に無効なノードidxを参照しました: %u", node_idx);

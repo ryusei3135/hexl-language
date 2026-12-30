@@ -15,7 +15,10 @@
 
 
 // 公開するアセンブリコードの生成
-int convert_global_def_asmcode(struct AsmGen* self, const struct Instructions* ir) {
+int convert_global_def_asmcode(
+    struct AsmGen *restrict self,
+    const struct Instructions *restrict ir
+) {
     if (ir->global_list_len == 0) {
         return 0;
     }
@@ -43,8 +46,8 @@ static void reserve_fixed_regs(void) {
 
 // 生成する対象が、機械語の場合、idxとoffsetを登録
 static inline int record_func_and_label(
-    struct AsmGen* self, 
-    const struct Instructions* ir, 
+    struct AsmGen *restrict self,
+    const struct Instructions *restrict ir,
     const uint32_t idx,
     const enum EmitCodeKind emit_kind
 ) {
@@ -88,8 +91,8 @@ static int make_elf_headers(struct AsmGen* self) {
 }
 
 int convert_ssa_to_asmcode(
-    struct AsmGen* self,
-    const struct Instructions* ir,
+    struct AsmGen *restrict self,
+    const struct Instructions *restrict ir,
     const enum EmitCodeKind emit_kind
 ) {
     init_reg_allocator(16);

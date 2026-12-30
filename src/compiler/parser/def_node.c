@@ -249,7 +249,7 @@ static NodeIdx parse_method_params(struct Parser* self) {
 }
 
 // `<T, U>` を読んでGenericノードを`out`に集める (current_tknは`<`)
-static void parse_generic_params(struct Parser* self, struct Scopes* out) {
+static void parse_generic_params(struct Parser*restrict self, struct Scopes*restrict out) {
     expect_kind(self, TK_LAngleBracket);
     for (;;) {
         const struct Tkn* t = current_tkn(self);

@@ -83,11 +83,11 @@ static enum InstructionType reg_ty(const struct IR* self, const NodeIdx ty_idx) 
     return ptr_ty_of(self, ty_idx) != 0 ? IRT_I64 : scalar_ty(self, ty_idx);
 }
 
-static uint32_t gen_ptr_expr(struct IR* self, const NodeIdx expr, NodeIdx* out_value);
+static uint32_t gen_ptr_expr(struct IR*restrict self, const NodeIdx expr, NodeIdx*restrict out_value);
 static struct Callee find_callee(struct IR* self, const NodeIdx call_idx, const int expected);
-static NodeIdx gen_call_ir(struct IR* self, const NodeIdx call_idx, const struct Callee* c, const uint32_t dest);
+static NodeIdx gen_call_ir(struct IR*restrict self, const NodeIdx call_idx, const struct Callee*restrict c, const uint32_t dest);
 
-void gen_ptr_value(struct IR* self, const uint32_t want, const NodeIdx expr, NodeIdx* out_value) {
+void gen_ptr_value(struct IR*restrict self, const uint32_t want, const NodeIdx expr, NodeIdx*restrict out_value) {
     if (gen_ptr_expr(self, expr, out_value) != want) {
         FAIL("ポインタの型が違います");
     }
@@ -125,7 +125,7 @@ int gen_ptr_def(struct IR* self, const NodeIdx name_idx, const uint32_t ptr_ty, 
 }
 
 // 式の中の`[ptr]`
-int gen_deref(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx* out_value) {
+int gen_deref(struct IR*restrict self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx*restrict out_value) {
     NodeIdx ptr;
     const uint32_t ptr_ty = gen_ptr_expr(self, self->nodes->left[node_idx], &ptr);
     if (PTR_DEPTH(ptr_ty) != 1) {
@@ -173,7 +173,7 @@ int gen_mut_def(struct IR* self, const NodeIdx name_idx, const NodeIdx ty_idx, c
 }
 
 // mut変数は参照するたびに読み直す
-int gen_mut_load(struct IR* self, const NodeIdx ty_idx, const int slot, NodeIdx* out_value) {
+int gen_mut_load(struct IR*restrict self, const NodeIdx ty_idx, const int slot, NodeIdx*restrict out_value) {
     const enum InstructionType declared = (enum InstructionType)VAR_MUT(self->var_table->var_struct[slot]);
     const enum InstructionType ty = scalar_ty(self, ty_idx);
     if (resolve_ty_byte(resolve_ty_opsize(ty)) > resolve_ty_byte(resolve_ty_opsize(declared))) {
@@ -202,7 +202,7 @@ int gen_assign(struct IR* self, const NodeIdx name_idx, const NodeIdx value_idx)
     return 0;
 }
 
-int gen_field_get(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx* out_value) {
+int gen_field_get(struct IR*restrict self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx*restrict out_value) {
     const NodeIdx obj = self->nodes->left[node_idx];
     const int slot = find_var(self->var_table, obj);
     if (slot < 0 || self->var_table->var_struct[slot] < 0) {
@@ -220,7 +220,7 @@ int gen_field_get(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx,
 }
 
 // 引数の木を左から順に並べる
-static void collect(const struct Nodes* n, const NodeIdx idx, NodeIdx* out, int* len) {
+static void collect(const struct Nodes*restrict n, const NodeIdx idx, NodeIdx*restrict out, int*restrict len) {
     if (n->kind[idx] == ParamBranch) {
         collect(n, n->left[idx], out, len);
         collect(n, n->right[idx], out, len);
@@ -254,7 +254,7 @@ struct Callee {
 struct InlineCtx* inline_ctx = NULL;
 
 // 引数と戻り値の型を、呼び出される側の型引数(`instance`)で読む
-static void read_signature(struct IR* self, struct Callee* c, const uint32_t func_idx, const int instance) {
+static void read_signature(struct IR*restrict self, struct Callee*restrict c, const uint32_t func_idx, const int instance) {
     const struct Nodes* n = self->nodes;
     const int caller = self->instance;
     self->instance = instance;
@@ -378,8 +378,8 @@ static struct Callee find_callee(struct IR* self, const NodeIdx call_idx, const 
 }
 
 // inline関数の本体を呼び出し位置に展開する。`values`は計算済みの引数
-static NodeIdx gen_inline_call(struct IR* self, const struct Callee* c,
-    const NodeIdx* values, const uint32_t dest) {
+static NodeIdx gen_inline_call(struct IR*restrict self, const struct Callee*restrict c,
+    const NodeIdx*restrict values, const uint32_t dest) {
     const struct Nodes* n = self->nodes;
     const char* name = str_table_get(c->name_idx);
     for (const struct InlineCtx* p = inline_ctx; p != NULL; p = p->parent) {
@@ -439,7 +439,7 @@ static NodeIdx gen_inline_call(struct IR* self, const struct Callee* c,
 }
 
 // `dest`は構造体を返すときの書き込み先。戻り値がスカラーならその値を返す
-static NodeIdx gen_call_ir(struct IR* self, const NodeIdx call_idx, const struct Callee* c, const uint32_t dest) {
+static NodeIdx gen_call_ir(struct IR*restrict self, const NodeIdx call_idx, const struct Callee*restrict c, const uint32_t dest) {
     const struct Nodes* n = self->nodes;
     const NodeIdx list = n->right[call_idx];
     const int first = c->has_self ? 1 : 0;
@@ -489,7 +489,7 @@ static NodeIdx gen_call_ir(struct IR* self, const NodeIdx call_idx, const struct
     return result;
 }
 
-int gen_value_call(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx* out_value) {
+int gen_value_call(struct IR*restrict self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx*restrict out_value) {
     const struct Callee c = find_callee(self, node_idx, -1);
     if (c.ret_struct >= 0 || self->nodes->kind[c.ret_ty_idx] == NullTy ||
         ptr_ty_of(self, c.ret_ty_idx) != 0 ||
@@ -681,7 +681,7 @@ int gen_params(struct IR* self, const uint32_t func_idx, const NodeIdx ret_ty_id
 }
 
 // ポインタになる式を生成して、その型を返す
-static uint32_t gen_ptr_expr(struct IR* self, const NodeIdx expr, NodeIdx* out_value) {
+static uint32_t gen_ptr_expr(struct IR*restrict self, const NodeIdx expr, NodeIdx*restrict out_value) {
     const struct Nodes* n = self->nodes;
     switch (n->kind[expr]) {
         case AddrOf: {

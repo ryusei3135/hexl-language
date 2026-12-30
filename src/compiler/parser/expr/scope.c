@@ -21,7 +21,7 @@ static void append(struct Scopes* list, const NodeIdx node) {
     }
 }
 
-static int has_hole(const struct Parser* self, const struct Scopes* list) {
+static int has_hole(const struct Parser*restrict self, const struct Scopes*restrict list) {
     for (int i = 0; i < list->len; i++) {
         if (self->nodes.kind[list->idxs[i]] == NullParam) {
             return 1;
@@ -41,7 +41,7 @@ static void expect_expr_word(struct Parser* self) {
 }
 
 // `(expr:expr)*`
-static void parse_hole(struct Parser* self, struct Scopes* stmts) {
+static void parse_hole(struct Parser*restrict self, struct Scopes*restrict stmts) {
     expect_tkn(self, TK_LParen);
     expect_expr_word(self);
     expect_tkn(self, TK_Colon);
@@ -84,7 +84,7 @@ NodeIdx parse_struct_lit(struct Parser* self, const NodeIdx ty_idx) {
     return (NodeIdx)push_nodes(&self->nodes, StructLit, (NodeIdx)list, ty_idx);
 }
 
-static void append_def(struct Parser* self, struct Scopes* stmts,
+static void append_def(struct Parser*restrict self, struct Scopes*restrict stmts,
     const NodeIdx name_idx, const NodeIdx ty_idx, const NodeIdx val_idx) {
     if (val_idx == UINT32_MAX) {
         exit(1);
@@ -96,7 +96,7 @@ static void append_def(struct Parser* self, struct Scopes* stmts,
 
 // `{}`の中の1項目を読んで`stmts`に追加する
 // `top`が真ならトップレベルの`{}`の中で、関数も定義できる
-void parse_item(struct Parser* self, struct Scopes* stmts, const int top, const NodeIdx block_param) {
+void parse_item(struct Parser*restrict self, struct Scopes*restrict stmts, const int top, const NodeIdx block_param) {
     const struct Tkn* token = current_tkn(self);
     TryNullExit(token);
     if (token->kind == TK_LParen) {
@@ -264,7 +264,7 @@ void parse_item(struct Parser* self, struct Scopes* stmts, const int top, const 
 }
 
 // `{`から`}`までを読んで`stmts`に集める
-void parse_block(struct Parser* self, struct Scopes* stmts, const int top, const NodeIdx block_param) {
+void parse_block(struct Parser*restrict self, struct Scopes*restrict stmts, const int top, const NodeIdx block_param) {
     expect_tkn(self, TK_LBrace);
     for (;;) {
         const struct Tkn* token = current_tkn(self);
@@ -286,7 +286,7 @@ static void reject_labels(const struct Parser* self, const int before, const Nod
 }
 
 // `list`の中身を`self->scopes`に連続して置き、その範囲のScopeNodeを作る
-int push_scope_node(struct Parser* self, const struct Scopes* list) {
+int push_scope_node(struct Parser*restrict self, const struct Scopes*restrict list) {
     const int start = self->scopes.len;
     for (int i = 0; i < list->len; i++) {
         if (push_scopes(&self->scopes, list->idxs[i]) < 0) {
@@ -298,7 +298,7 @@ int push_scope_node(struct Parser* self, const struct Scopes* list) {
 
 // 修飾を外して型の本体のScopeNodeを返す
 // ブロックを受け取る修飾があれば`takes_block`を1にする
-static NodeIdx ty_body(const struct Nodes* n, NodeIdx idx, int* takes_block) {
+static NodeIdx ty_body(const struct Nodes*restrict n, NodeIdx idx, int*restrict takes_block) {
     *takes_block = 0;
     while (n->kind[idx] == ModifierTy) {
         *takes_block |= n->right[idx] == UINT32_MAX;
@@ -310,7 +310,7 @@ static NodeIdx ty_body(const struct Nodes* n, NodeIdx idx, int* takes_block) {
 // 引数を持つ型は DefAllVar(DefVar(name, ScopeNode), 引数) として記録されている
 // ScopeNodeは ModifierTy で包まれることがある
 // 後から定義したものを優先し、なければ -1
-static int find_param_ty(const struct Parser* self, const char* name) {
+static int find_param_ty(const struct Parser*restrict self, const char*restrict name) {
     const struct Nodes* n = &self->nodes;
     for (int i = n->node_len - 1; i >= 0; i--) {
         if (n->kind[i] != DefAllVar) {
@@ -327,7 +327,7 @@ static int find_param_ty(const struct Parser* self, const char* name) {
 }
 
 // 引数の木を左から順に`out`へ並べる
-static void collect_params(const struct Nodes* n, const NodeIdx idx, struct Scopes* out) {
+static void collect_params(const struct Nodes*restrict n, const NodeIdx idx, struct Scopes*restrict out) {
     if (n->kind[idx] == ParamBranch) {
         collect_params(n, n->left[idx], out);
         collect_params(n, n->right[idx], out);
@@ -339,7 +339,7 @@ static void collect_params(const struct Nodes* n, const NodeIdx idx, struct Scop
 }
 
 // `(expr:expr)*`を持つ本体を型として記録する
-static void define_ty(struct Parser* self, const NodeIdx name_idx, const struct Scopes* body, const NodeIdx param_idx) {
+static void define_ty(struct Parser*restrict self, const NodeIdx name_idx, const struct Scopes*restrict body, const NodeIdx param_idx) {
     const int scope_node = push_scope_node(self, body);
     const int def_idx = push_nodes(&self->nodes, DefVar, name_idx, (NodeIdx)scope_node);
     push_nodes(&self->nodes, DefAllVar, def_idx, param_idx);
@@ -404,7 +404,7 @@ void define_block_ty(struct Parser* self, const NodeIdx name_idx,
 // `name: {...}`
 // `(expr:expr)*`があれば`name`を型として定義する
 // なければ中身はその場にinline展開する。`parent`がNULLならトップレベルの直下
-void parse_scope_ty(struct Parser* self, const NodeIdx name_idx, struct Scopes* parent, const int top) {
+void parse_scope_ty(struct Parser*restrict self, const NodeIdx name_idx, struct Scopes*restrict parent, const int top) {
     struct Scopes body;
     if (init_scopes(&body) == -1) {
         exit(1);
@@ -438,7 +438,7 @@ void parse_scope_ty(struct Parser* self, const NodeIdx name_idx, struct Scopes* 
 // `name(args) {block}` (current_tknは`(`)
 // 型の本体の`(expr:expr)*`をblockに置き換えて、
 // 文として ParamBranch(引数の定義のScopeNode, 展開後のScopeNode) を追加する
-static void parse_call(struct Parser* self, const NodeIdx name_idx, struct Scopes* stmts) {
+static void parse_call(struct Parser*restrict self, const NodeIdx name_idx, struct Scopes*restrict stmts) {
     const char* name = str_table_get(name_idx);
     const int ty = find_param_ty(self, name);
     if (ty < 0) {

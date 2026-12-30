@@ -66,7 +66,7 @@ NodeIdx parse_generic_args(struct Parser* self);
 
 int parse_def_syntax(struct Parser* self, const int def_name_idx);
 
-int init_parser(struct Parser* self, const struct Tkn* tkns, const size_t tkns_len);
+int init_parser(struct Parser*restrict self, const struct Tkn*restrict tkns, const size_t tkns_len);
 void del_parser(struct Parser* self);
 void parser(struct Parser*);
 

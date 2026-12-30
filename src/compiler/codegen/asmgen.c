@@ -154,7 +154,11 @@ int add_func_idx_info(struct AsmGen* self, const NodeIdx func_idx) {
 }
 
 
-int push_hdr_byte_code(struct AsmGen* self, const char* bytecode, StrLen len) {
+int push_hdr_byte_code(
+    struct AsmGen *restrict self,
+    const char *restrict bytecode,
+    StrLen len
+) {
     if (self->hdr_code_cap <= self->hdr_code_len + len) {
         int new_cap = self->hdr_code_cap + INIT_MALLOC_MEM_LEN + len;
         char* tmp = (char*)realloc(self->hdr_code, new_cap);
@@ -174,7 +178,7 @@ int push_hdr_byte_code(struct AsmGen* self, const char* bytecode, StrLen len) {
 
 
 // asm_code(生成したアセンブリコード)に文字列を挿入する関数
-int push_asmcode_to_heap(struct AsmGen* self, const char* push_code, StrLen len) {
+int push_asmcode_to_heap(struct AsmGen*restrict self, const char*restrict push_code, StrLen len) {
     if (self == NULL || self->asm_code == NULL ||
         (len > 0 && push_code == NULL) ||
         (size_t)len > SIZE_MAX - self->asm_code_len - 1) {

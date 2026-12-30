@@ -46,7 +46,11 @@ enum InstructionType value_type(const struct Instructions* ir, const NodeIdx val
 }
 
 // `use_ty` は値を使う命令の型。エラーはNULLを返す
-static char* make_operand(const struct Instructions* ir, const NodeIdx idx, const enum InstructionType use_ty) {
+static char* make_operand(
+    const struct Instructions* ir,
+    const NodeIdx idx,
+    const enum InstructionType use_ty
+) {
     NodeIdx instruction_idx;
     save_buf_len();
 
@@ -98,7 +102,10 @@ static int is_used_in(const struct Instructions* ir, const NodeIdx val,
     const NodeIdx from, const NodeIdx to);
 
 // 値 `val` を定義する命令の位置
-static NodeIdx def_position(const struct Instructions* ir, const NodeIdx val) {
+static NodeIdx def_position(
+    const struct Instructions* ir,
+    const NodeIdx val
+) {
     for (NodeIdx i = 0; i < ir->ir_len; i++) {
         switch (ir->kinds[i]) {
             case IRK_Add: case IRK_Sub: case IRK_Mul: case IRK_Div:
@@ -338,7 +345,7 @@ int assemble_stack_var_code(const struct Instructions* ir, const NodeIdx idx) {
 
 
 // 1行出力する
-static int emit_line(struct AsmGen* self, const char* format, ...) {
+static int emit_line(struct AsmGen*restrict self, const char*restrict format, ...) {
     char line[BUF_SIZE];
     va_list args;
     va_start(args, format);
@@ -356,7 +363,7 @@ static const char* reg64(const int reg) {
     return x64_register_map[DQ][reg];
 }
 
-static int assemble_load(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
+static int assemble_load(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
     const int reg = bind_reg_to_val_idx(ir->val_idx[idx]);
     if (reg == -1) {
         LOG_ERR("レジスタが足りません");
@@ -388,7 +395,7 @@ static int is_imm32(const char* src) {
     return value >= INT32_MIN && value <= INT32_MAX;
 }
 
-static int assemble_store(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
+static int assemble_store(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
     const NodeIdx val = ir->right_idx[idx];
     const enum InstructionType val_ty = value_type(ir, val);
     char* src = make_operand(ir, val, val_ty);
@@ -432,7 +439,7 @@ static int assemble_store(struct AsmGen* self, const struct Instructions* ir, co
 }
 
 // IRK_Addr: `mut`変数の置き場所のアドレス
-static int assemble_addr(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
+static int assemble_addr(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
     const int reg = bind_reg_to_val_idx(ir->val_idx[idx]);
     if (reg == -1) {
         LOG_ERR("レジスタが足りません");
@@ -444,7 +451,7 @@ static int assemble_addr(struct AsmGen* self, const struct Instructions* ir, con
 }
 
 // IRK_LoadPtr: ポインタの値はレジスタにある
-static int assemble_load_ptr(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
+static int assemble_load_ptr(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
     const NodeIdx ptr = ir->left_idx[idx];
     const int src = find_reg_idx_by_val_idx(ptr);
     if (src == -1) {
@@ -465,7 +472,7 @@ static int assemble_load_ptr(struct AsmGen* self, const struct Instructions* ir,
 }
 
 // IRK_StorePtr: raxにアドレス、rcxに値を置いて書き込む
-static int assemble_store_ptr(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
+static int assemble_store_ptr(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
     const NodeIdx ptr = ir->val_idx[idx];
     const NodeIdx val = ir->right_idx[idx];
     const int ptr_reg = find_reg_idx_by_val_idx(ptr);
@@ -500,7 +507,7 @@ static int assemble_store_ptr(struct AsmGen* self, const struct Instructions* ir
 
 static const char* const arg_regs[] = {"rdi", "rsi", "rdx", "rcx", "r8", "r9"};
 
-static int assemble_call(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
+static int assemble_call(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
     // 呼び出し先で壊れるので、使用中のレジスタをすべて退避する
     int saved[64];
     int saved_len = 0;
@@ -574,7 +581,7 @@ static int assemble_call(struct AsmGen* self, const struct Instructions* ir, con
     return 0;
 }
 
-int assemble_struct_code(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
+int assemble_struct_code(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
     switch (ir->kinds[idx]) {
         case IRK_Load:
             return assemble_load(self, ir, idx);
