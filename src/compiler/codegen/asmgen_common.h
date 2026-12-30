@@ -31,6 +31,8 @@ enum OperandKind search_node_is_val(
 );
 
 // asmgen.c
+int add_func_idx_info(struct AsmGen* self, const NodeIdx func_idx);
+
 int push_hdr_byte_code(struct AsmGen* self, const char* bytecode, StrLen len);
 
 int push_asmcode_to_heap(struct AsmGen* self, const char* push_code, StrLen len);

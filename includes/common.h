@@ -37,7 +37,8 @@ typedef unsigned int NodeIdx;
     typeof(ptr) (tmp) = _Generic((ptr), \
         NodeIdx*:  (NodeIdx*)realloc((ptr), sizeof(NodeIdx) * (size_t)new_cap), \
         NodeIdx**: (NodeIdx**)realloc((ptr), sizeof(NodeIdx*) * (size_t)new_cap), \
-        int*:      (int*)realloc((ptr), sizeof(int) * (size_t)new_cap) \
+        int*:      (int*)realloc((ptr), sizeof(int) * (size_t)new_cap), \
+        struct FuncOffData*: (struct FuncOffData*)realloc((ptr), sizeof(struct FuncOffData) * (size_t)new_cap)\
     )
 
 #define MALLOC_NODE_IDX (NodeIdx*)malloc(sizeof(NodeIdx) * INIT_MALLOC_MEM_LEN)

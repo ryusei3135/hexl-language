@@ -10,7 +10,7 @@
 
 
 static int write_asm_code(struct AsmGen* result, const enum EmitCodeKind kind) {
-    if (kind == ByteCodeElfX64) {
+    if (kind == EK_ByteCodeElfX64) {
         FILE *fp = fopen("a.s", "wb");
         if (fp == NULL) {
             perror("a.out");
@@ -83,8 +83,8 @@ static int run(const char* src, size_t len) {
         return -1;
     }
     if (convert_global_def_asmcode(&asmgen, &ir.ssa) == -1 ||
-        convert_ssa_to_asmcode(&asmgen, &ir.ssa, AsmCode) == -1 ||
-        write_asm_code(&asmgen, AsmCode) != 0) {
+        convert_ssa_to_asmcode(&asmgen, &ir.ssa, EK_AsmCode) == -1 ||
+        write_asm_code(&asmgen, EK_AsmCode) != 0) {
         del_asmgen(&asmgen);
         lex_del();
         del_str_table();

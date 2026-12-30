@@ -66,34 +66,44 @@ char* copy_buf_since_saved_len(void) {
 }
 
 
-int init_asmgen(struct AsmGen* asmgen, enum EmitAsmKind kind) {
-    if (asmgen == NULL) {
+int init_asmgen(struct AsmGen* self, enum EmitAsmKind kind) {
+    if (self == NULL) {
         return -1;
     }
 
-    asmgen->emit_kind = kind;
+    self->emit_kind = kind;
     // アセンブリコードや機械語のコード
-    asmgen->asm_code = (char*)malloc(sizeof(char) * INIT_MALLOC_MEM_LEN);
-    if (asmgen->asm_code == NULL) {
-        asmgen->asm_code_len = 0;
-        asmgen->asm_code_cap = 0;
-        asmgen->stack_code_len = 0;
+    self->asm_code = (char*)malloc(sizeof(char) * INIT_MALLOC_MEM_LEN);
+    if (self->asm_code == NULL) {
+        self->asm_code_len = 0;
+        self->asm_code_cap = 0;
+        self->stack_code_len = 0;
         return ErrMemAllocFailed;
     }
-    asmgen->asm_code_cap = INIT_MALLOC_MEM_LEN;
-    asmgen->asm_code_len = 0;
+    self->asm_code_cap = INIT_MALLOC_MEM_LEN;
+    self->asm_code_len = 0;
 
     // プログラムヘッダなどのバイト列
-    asmgen->hdr_code = (char*)malloc(sizeof(char) * INIT_MALLOC_MEM_LEN);
-    if (asmgen->hdr_code == NULL) {
-        free(asmgen->asm_code);
+    self->hdr_code = (char*)malloc(sizeof(char) * INIT_MALLOC_MEM_LEN);
+    if (self->hdr_code == NULL) {
+        free(self->asm_code);
         return ErrMemAllocFailed;
     }
-    asmgen->hdr_code_cap = INIT_MALLOC_MEM_LEN;
-    asmgen->hdr_code_len = 0;
+    self->hdr_code_cap = INIT_MALLOC_MEM_LEN;
+    self->hdr_code_len = 0;
 
-    asmgen->stack_code_len = 0;
-    asmgen->asm_code[0] = '\0';
+    // 機械語を生成するときに使う関数のoffset用の情報
+    self->func_label_idx = (struct FuncOffData*)malloc(sizeof(struct FuncOffData) * INIT_MALLOC_MEM_LEN);
+    if (self->func_label_idx == NULL) {
+        free(self->asm_code);
+        free(self->hdr_code);
+        return ErrMemAllocFailed;
+    }
+    self->func_label_cap = INIT_MALLOC_MEM_LEN;
+    self->func_label_len = 0;
+
+    self->stack_code_len = 0;
+    self->asm_code[0] = '\0';
     buf_len = 0;
     saved_buf_len = 0;
     buf[0] = '\0';
@@ -106,10 +116,30 @@ void del_asmgen(struct AsmGen* self) {
     }
     free(self->asm_code);
     free(self->hdr_code);
+    free(self->func_label_idx);
+
     self->asm_code = NULL;
     self->asm_code_len = 0;
     self->asm_code_cap = 0;
     self->stack_code_len = 0;
+}
+
+// 関数のidxを追加
+int add_func_idx_info(struct AsmGen* self, const NodeIdx func_idx) {
+    if (self->func_label_cap <= self->func_label_len) {
+        int new_cap = self->func_label_cap + INIT_MALLOC_MEM_LEN;
+        REALLOC_NODE_IDX(tmp, self->func_label_idx);
+        if (tmp == NULL) {
+            return ErrMemAllocFailed;
+        }
+
+        self->func_label_cap = new_cap;
+        self->func_label_idx = tmp;
+    }
+
+    self->func_label_idx[self->func_label_len].idx = func_idx;
+    self->func_label_idx[self->func_label_len].off = self->asm_code_len;
+    return 0;
 }
 
 

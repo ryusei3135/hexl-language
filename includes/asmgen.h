@@ -11,6 +11,14 @@ enum EmitAsmKind {
 #define STACK_ASMCODE_CAP 1024
 #define BUF_SIZE 128
 
+// 関数の情報
+struct FuncOffData {
+    // ir側で、関数が定義されている場所のidx
+    NodeIdx idx;
+    // 関数が、機械語の何バイト目にあるかを代入
+    uint32_t off;
+};
+
 struct AsmGen {
     enum EmitAsmKind emit_kind;
     char* asm_code;
@@ -23,6 +31,11 @@ struct AsmGen {
     // ヒープに置く
     char stack_asmcode[STACK_ASMCODE_CAP];
     uint32_t stack_code_len;
+    // 機械語を生成するときに使う情報
+    // 関数の定義もとのidx
+    struct FuncOffData* func_label_idx;
+    uint32_t func_label_cap;
+    uint32_t func_label_len;
 };
 
 
@@ -39,8 +52,8 @@ enum OperandKind {
 };
 
 enum EmitCodeKind {
-    AsmCode,
-    ByteCodeElfX64
+    EK_AsmCode,
+    EK_ByteCodeElfX64
 };
 
 typedef const size_t StrLen;

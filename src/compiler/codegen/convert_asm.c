@@ -41,6 +41,36 @@ static void reserve_fixed_regs(void) {
     }
 }
 
+// 生成する対象が、機械語の場合、idxとoffsetを登録
+static inline void record_func_and_label(
+    struct AsmGen* self, 
+    const struct Instructions* ir, 
+    const uint32_t idx,
+    const enum EmitCodeKind emit_kind
+) {
+    // アセンブリコードを生成
+    if (emit_kind == EK_AsmCode) {
+        // 関数の先頭でなければジャンプ先。`.L`で始まるので関数名と重ならない
+        if (ir->types[idx] != IRT_FUNC) {
+            append_buf_format(".L%u_%u:\n", ir->right_idx[idx], ir->left_idx[idx]);
+            push_asmcode_to_stack(self);
+            return;
+        }
+        fmt_label_asmcode(ir->left_idx[idx]);
+        append_buf_format(stack_frame_start(), ir->right_idx[idx]);
+        push_asmcode_to_stack(self);
+        if (ir->types[idx] == IRT_FUNC) {
+            init_reg_allocator(16);
+            reserve_fixed_regs();
+        }
+    }
+    // 機械語を生成 
+    else {
+        // 関数のidxを登録
+        add_func_idx_info(self, idx);
+    }
+}
+
 int convert_ssa_to_asmcode(
     struct AsmGen* self,
     const struct Instructions* ir,
@@ -52,19 +82,8 @@ int convert_ssa_to_asmcode(
     for (uint32_t i = 0; i < ir->ir_len; i++) {
         switch (ir->kinds[i]) {
             case IRK_Label:
-                // 関数の先頭でなければジャンプ先。`.L`で始まるので関数名と重ならない
-                if (ir->types[i] != IRT_FUNC) {
-                    append_buf_format(".L%u_%u:\n", ir->right_idx[i], ir->left_idx[i]);
-                    push_asmcode_to_stack(self);
-                    break;
-                }
-                fmt_label_asmcode(ir->left_idx[i]);
-                append_buf_format(stack_frame_start(), ir->right_idx[i]);
-                push_asmcode_to_stack(self);
-                if (ir->types[i] == IRT_FUNC) {
-                    init_reg_allocator(16);
-                    reserve_fixed_regs();
-                }
+                // ラベルの情報を登録
+                record_func_and_label(self, ir, i, emit_kind);
                 break;
             case IRK_Add:
             case IRK_Sub:
@@ -123,7 +142,7 @@ int convert_ssa_to_asmcode(
     printf("書き込み:\n %s\n\n", self->asm_code);
 
     switch (emit_kind) {
-        case ByteCodeElfX64:
+        case EK_ByteCodeElfX64:
             // elfヘッダを作成
             const struct Elf64_Ehdr ehdr = gen_elf_header();
             char* ehdr_code = make_ehdr_bytecode(&ehdr);
@@ -132,7 +151,7 @@ int convert_ssa_to_asmcode(
             const struct Elf64_Phdr phdr = gen_elf_phdr(self->asm_code_len + 64 + 56);
             char* phdr_code = make_phdr_bytecode(&phdr);
             push_hdr_byte_code(self, phdr_code, sizeof(phdr));
-        case AsmCode:
+        case EK_AsmCode:
             break;
     }
 
