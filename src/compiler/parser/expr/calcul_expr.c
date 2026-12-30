@@ -127,6 +127,43 @@ static NodeIdx parse_expr_val(struct Parser* self) {
             NodeIdx node = (NodeIdx)push_nodes(&self->nodes, NumLiteral, (NodeIdx)val_idx, UINT32_MAX);
             return node == (NodeIdx)UINT32_MAX ? UINT32_MAX : node;
         }
+        // `&name`
+        case TK_Amp: {
+            next_tkn(self);
+            token = current_tkn(self);
+            TryNull(token);
+            if (token->kind != TK_Ident) {
+                LOG_ERR("`&`の後には変数の名前が必要です %s", TK_NAME[token->kind]);
+                return UINT32_MAX;
+            }
+            NodeIdx name = (NodeIdx)token->val_idx;
+            next_tkn(self);
+            // 連結のメンバーの引数なら、呼び出し元の変数を指す
+            const NodeIdx arg = chain_arg(name);
+            if (arg != UINT32_MAX) {
+                if (self->nodes.kind[arg] != Var) {
+                    LOG_ERR("`&`は変数にだけ使えます");
+                    return UINT32_MAX;
+                }
+                name = self->nodes.left[arg];
+            }
+            return (NodeIdx)push_nodes(&self->nodes, AddrOf, name, UINT32_MAX);
+        }
+        // `[ptr]`
+        case TK_LBracket: {
+            next_tkn(self);
+            const NodeIdx ptr = parse_expr_add(self);
+            if (ptr == UINT32_MAX) {
+                return UINT32_MAX;
+            }
+            token = current_tkn(self);
+            if (token == NULL || token->kind != TK_RBracket) {
+                LOG_ERR("]がありません");
+                return UINT32_MAX;
+            }
+            next_tkn(self);
+            return (NodeIdx)push_nodes(&self->nodes, Deref, ptr, UINT32_MAX);
+        }
         case TK_LParen: {
             next_tkn(self);
             NodeIdx expr = parse_expr_add(self);

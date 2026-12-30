@@ -88,6 +88,9 @@ int convert_ssa_to_asmcode(
                     return -1;
                 push_asmcode_to_stack(self);
                 break;
+            case IRK_Addr:
+            case IRK_LoadPtr:
+            case IRK_StorePtr:
             case IRK_Load:
             case IRK_Store:
             case IRK_Param:

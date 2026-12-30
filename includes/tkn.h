@@ -27,6 +27,8 @@ enum TknKind {
     // `::`
     TK_ColonColon,
     TK_EqEq,
+    // `&` アドレスを取る
+    TK_Amp,
 };
 
 /* TknKind と同じ順序で並べること */
@@ -36,7 +38,7 @@ static const char *const TK_NAME[] = {
     "Equal", "Slash", "Comma", "LBracket", "RBracket", 
     "l angle bracket", "r angle bracket", "dot", "pipe",
     
-    "ColonColon", "equal equal"
+    "ColonColon", "equal equal", "amp"
 };
 
 struct Tkn {

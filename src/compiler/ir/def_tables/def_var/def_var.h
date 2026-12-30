@@ -12,6 +12,8 @@ struct VarTable {
     uint32_t* var_def_idx;
     // 構造体の変数なら構造体の番号、違えば -1。構造体のとき var_def_idx はbase
     int* var_struct;
+    // ポインタの変数なら型(struct_ir.hの`PTR_TY`)、違えば 0
+    uint32_t* var_ptr;
     uint32_t cap;
     uint32_t len;
 };

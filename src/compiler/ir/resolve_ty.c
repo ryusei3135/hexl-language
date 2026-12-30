@@ -143,6 +143,7 @@ NodeIdx resolve_func_ret_ty(struct IR* self, const NodeIdx idx, const NodeIdx sy
         case NullTy:
         case TyName:
         case MemStack:
+        case Ptr:
             return ret_idx;
         default:
             LOG_ERR("戻り値に使えない型です: %s", get_node_kind_txt(self->nodes->kind[ret_idx]));

@@ -9,7 +9,19 @@ int gen_expr(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx, Node
 #define VAR_MUT(ty) (-3 - (int)(ty))
 #define IS_VAR_MUT(v) ((v) <= -3)
 
+// ポインタの型。下位8bitは最終的に指す型(InstructionType)、その上は`*`の数。0はポインタではない
+#define PTR_TY(base, depth) (((uint32_t)(depth) << 8) | (uint32_t)(base))
+#define PTR_BASE(ty) ((enum InstructionType)((ty) & 0xffu))
+#define PTR_DEPTH(ty) ((ty) >> 8)
+
 // struct_ir.c
+// 型ノードがポインタ(`int*`)ならその型、違えば 0
+uint32_t ptr_ty_of(const struct IR* self, NodeIdx ty_idx);
+// 型が`want`のポインタになる式を生成する
+void gen_ptr_value(struct IR* self, const uint32_t want, const NodeIdx expr, NodeIdx* out_value);
+int gen_ptr_def(struct IR* self, const NodeIdx name_idx, const uint32_t ptr_ty, const NodeIdx value_idx);
+int gen_deref(struct IR* self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx* out_value);
+int gen_deref_assign(struct IR* self, const NodeIdx ptr_idx, const NodeIdx value_idx);
 int gen_mut_def(struct IR* self, const NodeIdx name_idx, const NodeIdx ty_idx, const NodeIdx value_idx);
 int gen_mut_load(struct IR* self, const NodeIdx ty_idx, const int slot, NodeIdx* out_value);
 int gen_assign(struct IR* self, const NodeIdx name_idx, const NodeIdx value_idx);

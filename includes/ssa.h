@@ -30,7 +30,13 @@ enum InstructionKind {
     // val=戻り値(なければUINT32_MAX), left=関数名, right=直前に並ぶ引数の数
     IRK_Call,
     IRK_Jmp, 
-    IRK_JmpIf
+    IRK_JmpIf,
+    // val=アドレス, left=スタック上のオブジェクトのbase
+    IRK_Addr,
+    // val=読んだ値, left=ポインタの値
+    IRK_LoadPtr,
+    // val=ポインタの値, right=書く値
+    IRK_StorePtr
 };
 
 enum InstructionType {

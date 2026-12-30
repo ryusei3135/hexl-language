@@ -60,6 +60,12 @@ enum NodeKind: char {
     GenericTy,
     // `name: Struct::func()` のように型を省いた定義。型は戻り値の型から決まる
     InferTy,
+    // `&name` left=変数の名前 (str_table)
+    AddrOf,
+    // `[ptr]` の読み出し left=ポインタの式
+    Deref,
+    // `[ptr] = value` left=ポインタの式, right=書く値
+    DerefAssign,
 };
 
 struct Nodes {

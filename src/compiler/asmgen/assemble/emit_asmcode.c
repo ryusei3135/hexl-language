@@ -103,6 +103,7 @@ static NodeIdx def_position(const struct Instructions* ir, const NodeIdx val) {
         switch (ir->kinds[i]) {
             case IRK_Add: case IRK_Sub: case IRK_Mul: case IRK_Div:
             case IRK_Load: case IRK_Call: case IRK_Mem: case IRK_Mov:
+            case IRK_Addr: case IRK_LoadPtr:
                 if (ir->val_idx[i] == val) return i;
                 break;
             default:
@@ -149,7 +150,11 @@ static int is_used_in(const struct Instructions* ir, const NodeIdx val,
                 if (ir->right_idx[i] == val) return 1;
                 break;
             case IRK_Arg:
+            case IRK_LoadPtr:
                 if (ir->left_idx[i] == val) return 1;
+                break;
+            case IRK_StorePtr:
+                if (ir->val_idx[i] == val || ir->right_idx[i] == val) return 1;
                 break;
             case IRK_JmpIf:
                 if (ir->val_idx[i] == val) return 1;
@@ -426,6 +431,73 @@ static int assemble_store(struct AsmGen* self, const struct Instructions* ir, co
     return 0;
 }
 
+// IRK_Addr: `mut`変数の置き場所のアドレス
+static int assemble_addr(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
+    const int reg = bind_reg_to_val_idx(ir->val_idx[idx]);
+    if (reg == -1) {
+        LOG_ERR("レジスタが足りません");
+        return -1;
+    }
+    EMIT("leaq %d(%%rbp), %%%s", -(int)ir->left_idx[idx], reg64(reg));
+    release_dead_reg(ir, ir->val_idx[idx], idx);
+    return 0;
+}
+
+// IRK_LoadPtr: ポインタの値はレジスタにある
+static int assemble_load_ptr(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
+    const NodeIdx ptr = ir->left_idx[idx];
+    const int src = find_reg_idx_by_val_idx(ptr);
+    if (src == -1) {
+        LOG_ERR("ポインタがレジスタにありません: %u", ptr);
+        return -1;
+    }
+    release_dead_reg(ir, ptr, idx);
+    const int reg = bind_reg_to_val_idx(ir->val_idx[idx]);
+    if (reg == -1) {
+        LOG_ERR("レジスタが足りません");
+        return -1;
+    }
+    const enum InstructionType ty = ir->types[idx];
+    EMIT("mov%c (%%%s), %%%s", convert_irtype_to_suffix(ty), reg64(src),
+        x64_register_map[convert_irtype_to_opsize(ty)][reg]);
+    release_dead_reg(ir, ir->val_idx[idx], idx);
+    return 0;
+}
+
+// IRK_StorePtr: raxにアドレス、rcxに値を置いて書き込む
+static int assemble_store_ptr(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
+    const NodeIdx ptr = ir->val_idx[idx];
+    const NodeIdx val = ir->right_idx[idx];
+    const int ptr_reg = find_reg_idx_by_val_idx(ptr);
+    if (ptr_reg == -1) {
+        LOG_ERR("ポインタがレジスタにありません: %u", ptr);
+        return -1;
+    }
+    const enum InstructionType val_ty = value_type(ir, val);
+    const enum InstructionType ty = ir->types[idx];
+    char* src = make_operand(ir, val, val_ty);
+    if (src == NULL) {
+        return -1;
+    }
+    EMIT("pushq %%rax");
+    EMIT("pushq %%rcx");
+    EMIT("pushq %%%s", reg64(ptr_reg));
+    const char* extend = src[0] == '$' || val_ty == IRT_I64 ? "movq"
+        : val_ty == IRT_I8 ? "movsbq" : "movslq";
+    EMIT("%s %s, %%rcx", extend, src);
+    EMIT("popq %%rax");
+    EMIT("mov%c %%%s, (%%rax)", convert_irtype_to_suffix(ty),
+        x64_register_map[convert_irtype_to_opsize(ty)][1]);
+    EMIT("popq %%rcx");
+    EMIT("popq %%rax");
+    free(src);
+    release_dead_reg(ir, val, idx);
+    if (val != ptr) {
+        release_dead_reg(ir, ptr, idx);
+    }
+    return 0;
+}
+
 static const char* const arg_regs[] = {"rdi", "rsi", "rdx", "rcx", "r8", "r9"};
 
 static int assemble_call(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
@@ -508,6 +580,12 @@ int assemble_struct_code(struct AsmGen* self, const struct Instructions* ir, con
             return assemble_load(self, ir, idx);
         case IRK_Store:
             return assemble_store(self, ir, idx);
+        case IRK_Addr:
+            return assemble_addr(self, ir, idx);
+        case IRK_LoadPtr:
+            return assemble_load_ptr(self, ir, idx);
+        case IRK_StorePtr:
+            return assemble_store_ptr(self, ir, idx);
         case IRK_Param:
             EMIT("movq %%%s, %d(%%rbp)", arg_regs[ir->right_idx[idx]], -(int)ir->left_idx[idx]);
             return 0;

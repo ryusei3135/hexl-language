@@ -90,6 +90,7 @@ static int defines_value(const struct Instructions* ir, const uint32_t i) {
     switch (ir->kinds[i]) {
         case IRK_Add: case IRK_Sub: case IRK_Mul: case IRK_Div:
         case IRK_Load: case IRK_Call: case IRK_Mem:
+        case IRK_Addr: case IRK_LoadPtr:
             return ir->val_idx[i] != UINT32_MAX;
         default:
             return 0;
@@ -100,12 +101,14 @@ static int uses_value(const struct Instructions* ir, const uint32_t i, const Nod
     switch (ir->kinds[i]) {
         case IRK_Add: case IRK_Sub: case IRK_Mul: case IRK_Div:
             return ir->left_idx[i] == val || ir->right_idx[i] == val;
-        case IRK_Ret: case IRK_Arg:
+        case IRK_Ret: case IRK_Arg: case IRK_LoadPtr:
             return ir->left_idx[i] == val;
         case IRK_Mem: case IRK_Store:
             return ir->right_idx[i] == val;
         case IRK_JmpIf:
             return ir->val_idx[i] == val;
+        case IRK_StorePtr:
+            return ir->val_idx[i] == val || ir->right_idx[i] == val;
         default:
             return 0;
     }
@@ -115,7 +118,7 @@ static int uses_value(const struct Instructions* ir, const uint32_t i, const Nod
 static uint32_t object_base(const struct Instructions* ir, const uint32_t i) {
     switch (ir->kinds[i]) {
         case IRK_Store: return ir->val_idx[i];
-        case IRK_Load: case IRK_ArgAddr: return ir->left_idx[i];
+        case IRK_Load: case IRK_ArgAddr: case IRK_Addr: return ir->left_idx[i];
         default: return UINT32_MAX;
     }
 }
@@ -209,6 +212,7 @@ static int define_inline_var(struct IR* self, const NodeIdx name_idx,
             return ErrMemAllocFailed;
         }
         var->scope.var_struct[i] = vars->var_struct[i];
+        var->scope.var_ptr[i] = vars->var_ptr[i];
     }
 
     if (push_var_info(self->var_table, name_idx, inline_vars_len) == ErrMemAllocFailed) {
@@ -261,6 +265,11 @@ int gen_expr(struct IR* self, const NodeIdx expr_ty_idx, const NodeIdx node_idx,
             return gen_field_get(self, ty_idx, node_idx, out_value);
         case CallExpr:
             return gen_value_call(self, ty_idx, node_idx, out_value);
+        case Deref:
+            return gen_deref(self, ty_idx, node_idx, out_value);
+        case AddrOf:
+            LOG_ERR("ポインタはここでは使えません: &%s", str_table_get(nodes->left[node_idx]));
+            return -1;
         case Var:
             const int var_slot = find_var(self->var_table, nodes->left[node_idx]);
             if (var_slot >= 0 && self->var_table->var_struct[var_slot] >= 0) {
@@ -270,6 +279,11 @@ int gen_expr(struct IR* self, const NodeIdx expr_ty_idx, const NodeIdx node_idx,
             const NodeIdx var_def_idx = get_var_def_idx(self->var_table, nodes->left[node_idx]);
             if (var_def_idx == UINT32_MAX) {
                 LOG_ERR("未定義の変数です: %s", str_table_get(nodes->left[node_idx]));
+                return -1;
+            }
+            if (self->var_table->var_ptr[var_slot] != 0) {
+                LOG_ERR("ポインタはここでは値として使えません(読むには`[%s]`): %s",
+                    str_table_get(nodes->left[node_idx]), str_table_get(nodes->left[node_idx]));
                 return -1;
             }
             if (self->var_table->var_struct[var_slot] == VAR_INLINE) {
@@ -353,6 +367,7 @@ static int gen_call(struct IR* self, const NodeIdx call_idx, const NodeIdx ret_t
         vars->var_name_idx[i - len] = vars->var_name_idx[i];
         vars->var_def_idx[i - len] = vars->var_def_idx[i];
         vars->var_struct[i - len] = vars->var_struct[i];
+        vars->var_ptr[i - len] = vars->var_ptr[i];
     }
     vars->len -= len;
     return 0;
@@ -437,6 +452,16 @@ int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const NodeIdx 
                         return -1;
                     }
 
+                    const uint32_t ptr_ty = ptr_ty_of(self, ty_idx);
+                    if (ptr_ty != 0) {
+                        const int r = gen_ptr_def(self, nodes->left[def_var_idx],
+                            ptr_ty, nodes->right[stmt_idx]);
+                        if (r < 0) {
+                            return r;
+                        }
+                        break;
+                    }
+
                     // 構造体の変数の定義と、構造体を返すとき
                     const int handled = gen_struct_def(self, def_var_idx, nodes->right[stmt_idx]);
                     if (handled < 0) {
@@ -455,7 +480,13 @@ int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const NodeIdx 
                         value_ty_idx = nodes->left[value_ty_idx];
                     }
                     value_ty_idx = subst_ty(self, value_ty_idx);
-                    TRY_GEN_EXPR(gen_expr(self, value_ty_idx, nodes->right[stmt_idx], &result));
+                    // `ret`でポインタを返す場合
+                    const uint32_t ret_ptr = is_ret ? ptr_ty_of(self, value_ty_idx) : 0;
+                    if (ret_ptr != 0) {
+                        gen_ptr_value(self, ret_ptr, nodes->right[stmt_idx], &result);
+                    } else {
+                        TRY_GEN_EXPR(gen_expr(self, value_ty_idx, nodes->right[stmt_idx], &result));
+                    }
 
                     if (is_stack && !is_ret) {
                         enum InstructionType slot_ty;
@@ -487,6 +518,9 @@ int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const NodeIdx 
                             declared == IRT_I64) {
                             ret_ty = IRT_I64;
                         }
+                        if (ret_ptr != 0) {
+                            ret_ty = IRT_I64;
+                        }
                         const int r = push_ssa_ir(
                             &self->ssa, IRK_Ret, ret_ty, 0, result, 0);
                         if (r < 0) {
@@ -498,6 +532,9 @@ int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const NodeIdx 
                 break;
             case Assign:
                 TRY_GEN_EXPR(gen_assign(self, nodes->left[stmt_idx], nodes->right[stmt_idx]));
+                break;
+            case DerefAssign:
+                TRY_GEN_EXPR(gen_deref_assign(self, nodes->left[stmt_idx], nodes->right[stmt_idx]));
                 break;
             // 戻り値を使わないメソッドの呼び出し
             case CallExpr:

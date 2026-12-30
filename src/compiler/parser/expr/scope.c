@@ -103,6 +103,22 @@ void parse_item(struct Parser* self, struct Scopes* stmts, const int top, const 
         parse_hole(self, stmts);
         return;
     }
+    // `[ptr] = value`
+    if (!top && token->kind == TK_LBracket) {
+        advance_tkn(self);
+        const NodeIdx ptr = parse_expr_add(self);
+        if (ptr == UINT32_MAX) {
+            exit(1);
+        }
+        expect_tkn(self, TK_RBracket);
+        expect_tkn(self, TK_Equal);
+        const NodeIdx value = parse_expr_add(self);
+        if (value == UINT32_MAX) {
+            exit(1);
+        }
+        append(stmts, (NodeIdx)push_nodes(&self->nodes, DerefAssign, ptr, value));
+        return;
+    }
     if (token->kind != TK_Ident) {
         LOG_ERR("対応していないトークン %s", TK_NAME[token->kind]);
         exit(1);
