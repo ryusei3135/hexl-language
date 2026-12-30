@@ -442,7 +442,11 @@ int assemble_start_bytecode(struct AsmGen* self) {
 }
 
 // 関数の先頭とジャンプ先の位置を記録する。関数の先頭ではフレームを作る
-int assemble_label_bytecode(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx) {
+int assemble_label_bytecode(
+    struct AsmGen*restrict self, 
+    const struct Instructions*restrict ir, 
+    const NodeIdx idx
+) {
     if (ir->types[idx] != IRT_FUNC) {
         return push_fixup(self, (struct Fixup){
             .kind = FX_Label,

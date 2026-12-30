@@ -14,4 +14,8 @@ int assemble_stack_var_code(const struct Instructions* ir, const NodeIdx idx);
 int assemble_jmp_code(const struct Instructions* ir, const NodeIdx idx);
 
 // emit_bytecode.c
-int assemble_calcul_bytecode(struct AsmGen* self, const struct Instructions* ir, const NodeIdx idx);
+int assemble_label_bytecode(
+    struct AsmGen*restrict self, 
+    const struct Instructions*restrict ir, 
+    const NodeIdx idx
+);
