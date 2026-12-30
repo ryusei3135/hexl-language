@@ -11,6 +11,9 @@
 #include "asmgen_common.h"
 
 
+#include "../../objfmt/objfmt.h"
+
+
 // 公開するアセンブリコードの生成
 int convert_global_def_asmcode(struct AsmGen* self, const struct Instructions* ir) {
     if (ir->global_list_len == 0) {
@@ -40,7 +43,8 @@ static void reserve_fixed_regs(void) {
 
 int convert_ssa_to_asmcode(
     struct AsmGen* self,
-    const struct Instructions* ir
+    const struct Instructions* ir,
+    const enum EmitCodeKind emit_kind
 ) {
     init_reg_allocator(16);
     reserve_fixed_regs();
@@ -55,7 +59,6 @@ int convert_ssa_to_asmcode(
                     break;
                 }
                 fmt_label_asmcode(ir->left_idx[i]);
-                printf("%d sf\n", ir->right_idx[i]);
                 append_buf_format(stack_frame_start(), ir->right_idx[i]);
                 push_asmcode_to_stack(self);
                 if (ir->types[i] == IRT_FUNC) {
@@ -118,6 +121,20 @@ int convert_ssa_to_asmcode(
 
     push_asmcode_to_heap(self, self->stack_asmcode, self->stack_code_len);
     printf("書き込み:\n %s\n\n", self->asm_code);
+
+    switch (emit_kind) {
+        case ByteCodeElfX64:
+            // elfヘッダを作成
+            const struct Elf64_Ehdr ehdr = gen_elf_header();
+            char* ehdr_code = make_ehdr_bytecode(&ehdr);
+            push_hdr_byte_code(self, ehdr_code, sizeof(ehdr));
+            // elfプログラムヘッダを作成
+            const struct Elf64_Phdr phdr = gen_elf_phdr(self->asm_code_len + 64 + 56);
+            char* phdr_code = make_phdr_bytecode(&phdr);
+            push_hdr_byte_code(self, phdr_code, sizeof(phdr));
+        case AsmCode:
+            break;
+    }
 
     return 0;
 }

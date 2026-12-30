@@ -61,3 +61,7 @@ struct Elf64_Shdr {
 
 struct Elf64_Ehdr gen_elf_header();
 struct Elf64_Phdr gen_elf_phdr(const Elf64_Xword total_size);
+
+
+char* make_ehdr_bytecode(const struct Elf64_Ehdr *ehdr);
+char* make_phdr_bytecode(const struct Elf64_Phdr *phdr);

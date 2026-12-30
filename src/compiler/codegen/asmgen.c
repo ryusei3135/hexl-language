@@ -72,16 +72,26 @@ int init_asmgen(struct AsmGen* asmgen, enum EmitAsmKind kind) {
     }
 
     asmgen->emit_kind = kind;
+    // アセンブリコードや機械語のコード
     asmgen->asm_code = (char*)malloc(sizeof(char) * INIT_MALLOC_MEM_LEN);
     if (asmgen->asm_code == NULL) {
         asmgen->asm_code_len = 0;
         asmgen->asm_code_cap = 0;
         asmgen->stack_code_len = 0;
-        return -1;
+        return ErrMemAllocFailed;
     }
-
     asmgen->asm_code_cap = INIT_MALLOC_MEM_LEN;
     asmgen->asm_code_len = 0;
+
+    // プログラムヘッダなどのバイト列
+    asmgen->hdr_code = (char*)malloc(sizeof(char) * INIT_MALLOC_MEM_LEN);
+    if (asmgen->hdr_code == NULL) {
+        free(asmgen->asm_code);
+        return ErrMemAllocFailed;
+    }
+    asmgen->hdr_code_cap = INIT_MALLOC_MEM_LEN;
+    asmgen->hdr_code_len = 0;
+
     asmgen->stack_code_len = 0;
     asmgen->asm_code[0] = '\0';
     buf_len = 0;
@@ -95,10 +105,30 @@ void del_asmgen(struct AsmGen* self) {
         return;
     }
     free(self->asm_code);
+    free(self->hdr_code);
     self->asm_code = NULL;
     self->asm_code_len = 0;
     self->asm_code_cap = 0;
     self->stack_code_len = 0;
+}
+
+
+int push_hdr_byte_code(struct AsmGen* self, const char* bytecode, StrLen len) {
+    if (self->hdr_code_cap <= self->hdr_code_len + len) {
+        int new_cap = self->hdr_code_cap + INIT_MALLOC_MEM_LEN + len;
+        char* tmp = (char*)realloc(self->hdr_code, new_cap);
+        if (tmp == NULL) {
+            free(self->hdr_code);
+            return ErrMemAllocFailed;
+        }
+
+        self->hdr_code = tmp;
+        self->hdr_code_cap = new_cap;
+    }
+
+    memcpy(self->hdr_code + self->hdr_code_len, bytecode, len);
+    self->hdr_code_len += len;
+    return 0;
 }
 
 

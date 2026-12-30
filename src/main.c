@@ -9,7 +9,19 @@
 #include "debug/debug.h"
 
 
-static int write_asm_code(struct AsmGen* result) {
+static int write_asm_code(struct AsmGen* result, const enum EmitCodeKind kind) {
+    if (kind == ByteCodeElfX64) {
+        FILE *fp = fopen("a.s", "wb");
+        if (fp == NULL) {
+            perror("a.out");
+            return 1;
+        }
+        fwrite(result->hdr_code, sizeof(char), result->hdr_code_len, fp);
+        fwrite(result->asm_code, sizeof(char), result->asm_code_len, fp);
+        fclose(fp);
+        return 0;
+    }
+
     FILE *fp = fopen("a.s", "w");
     if (fp == NULL) {
         perror("a.s");
@@ -71,8 +83,8 @@ static int run(const char* src, size_t len) {
         return -1;
     }
     if (convert_global_def_asmcode(&asmgen, &ir.ssa) == -1 ||
-        convert_ssa_to_asmcode(&asmgen, &ir.ssa) == -1 ||
-        write_asm_code(&asmgen) != 0) {
+        convert_ssa_to_asmcode(&asmgen, &ir.ssa, AsmCode) == -1 ||
+        write_asm_code(&asmgen, AsmCode) != 0) {
         del_asmgen(&asmgen);
         lex_del();
         del_str_table();

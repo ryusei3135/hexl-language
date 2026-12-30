@@ -14,7 +14,7 @@ struct Elf64_Ehdr gen_elf_header() {
         .e_type = ET_EXEC,
         .e_machine = EM_X86_64,
         .e_version = 1,
-        .e_entry = 0x00, // entry
+        .e_entry = 0x400078, // entry
         .e_phoff = 64,
         .e_shoff = 0, // section header
         .e_flags = 0,
