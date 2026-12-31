@@ -23,6 +23,8 @@ struct Lexer {
     enum CharType last_chr_kind;
     int line;
     int col;
+    // 次のトークンの前に改行があったか
+    int newline;
 };
 
 // 構造体の初期化と消去する関数
@@ -48,6 +50,7 @@ static int lex_init(void) {
     lex.lex_flags = LF_NONE;
     lex.line = 1;
     lex.col = 0;
+    lex.newline = 0;
     return 0;
 }
 
@@ -88,7 +91,9 @@ static int push_chr(const char c) {
 }
 
 // lex構造体のtknsにトークンを追加
-static int push_tkn(const struct Tkn tkn) {
+static int push_tkn(struct Tkn tkn) {
+    tkn.newline_before = lex.newline;
+    lex.newline = 0;
     if (lex.tkns_cap <= lex.tkns_len) {
         struct Tkn* tmp = (struct Tkn*)realloc(lex.tkns, sizeof(struct Tkn)*(lex.tkns_cap+LEX_STORE_VAL));
         if (tmp == NULL) {
@@ -124,8 +129,34 @@ static int resolve_symbol_chr(const char chr, enum TknKind* out) {
         case '<': *out = TK_LAngleBracket; return 1;
         case '>': *out = TK_RAngleBracket; return 1;
         case '&': *out = TK_Amp; return 1;
+        case '!': *out = TK_Not; return 1;
         default:  return 0;
     }
+}
+
+// 2文字以上の記号。長いものから順に調べる
+static const struct {
+    const char* text;
+    enum TknKind kind;
+} long_symbols[] = {
+    {"<<=", TK_ShlEq}, {">>=", TK_ShrEq},
+    {"::", TK_ColonColon}, {"==", TK_EqEq},
+    {"++", TK_PlusPlus}, {"--", TK_MinusMinus},
+    {"<=", TK_Le}, {">=", TK_Ge}, {"<<", TK_Shl}, {">>", TK_Shr},
+    {"+=", TK_PlusEq}, {"-=", TK_MinusEq}, {"*=", TK_StarEq}, {"/=", TK_SlashEq},
+    {"&&", TK_AndAnd}, {"||", TK_OrOr},
+};
+
+// `s`の先頭が2文字以上の記号ならその長さ、違えば 0
+static size_t match_long_symbol(const char* s, const size_t len, enum TknKind* out) {
+    for (size_t i = 0; i < sizeof(long_symbols) / sizeof(long_symbols[0]); i++) {
+        const size_t n = strlen(long_symbols[i].text);
+        if (n <= len && memcmp(s, long_symbols[i].text, n) == 0) {
+            *out = long_symbols[i].kind;
+            return n;
+        }
+    }
+    return 0;
 }
 
 // store_chr に溜まった文字を文字列テーブルに登録してトークンを作り、store_chr を空にする
@@ -205,6 +236,7 @@ int lexer(const char* content, const size_t len) {
         enum CharType chr_kind = char_type(current_chr);
 
         if (current_chr == '\n') {
+            lex.newline = 1;
             lex.line++;
             lex.col = 0;
         } else {
@@ -263,19 +295,12 @@ int lexer(const char* content, const size_t len) {
                 }
                 struct Tkn tkn;
                 tkn.val_idx = -1;
-                if (!resolve_symbol_chr(current_chr, &tkn.kind)) {
+                const size_t long_len = match_long_symbol(content + idx, len - idx, &tkn.kind);
+                if (long_len > 0) {
+                    idx += long_len - 1;
+                    lex.col += (int)long_len - 1;
+                } else if (!resolve_symbol_chr(current_chr, &tkn.kind)) {
                     return lex_error("unexpected symbol");
-                }
-                // `::` は1つのトークン
-                if (tkn.kind == TK_Colon && idx + 1 < len && content[idx + 1] == ':') {
-                    tkn.kind = TK_ColonColon;
-                    idx++;
-                    lex.col++;
-                }
-                if (tkn.kind == TK_Equal && idx + 1 < len && content[idx + 1] == '=') {
-                    tkn.kind = TK_EqEq;
-                    idx++;
-                    lex.col++;
                 }
                 if (!push_tkn(tkn)) return lex_error("out of memory");
                 break;

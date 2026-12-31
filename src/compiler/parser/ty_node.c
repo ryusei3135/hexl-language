@@ -24,7 +24,8 @@ NodeIdx parse_generic_args(struct Parser* self) {
         }
         const struct Tkn* t = current_tkn(self);
         TryNull(t);
-        if (t->kind == TK_RAngleBracket) {
+        // `>=` は `>` と省略できる`=`
+        if (t->kind == TK_RAngleBracket || t->kind == TK_Ge) {
             break;
         }
         if (t->kind != TK_Comma) {
@@ -130,6 +131,10 @@ NodeIdx parse_ty_node(struct Parser* self) {
             case TK_Asterisk:
                 ptr_count++;
                 break;
+            case TK_StarEq:
+                // `*=` は `*` と省略できる`=`。値の位置まで進める
+                next_tkn(self);
+                return push_nodes(&self->nodes, Ptr, base_ty_idx, ptr_count + 1);
             default:
                 // ポインタのカウントがあるので、ポインタの型を生成
                 if (ptr_count) {

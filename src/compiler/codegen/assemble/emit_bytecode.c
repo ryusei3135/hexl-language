@@ -145,6 +145,82 @@ int assemble_calcul_bytecode(struct AsmGen*restrict self, const struct Instructi
     return 0;
 }
 
+static enum X64Cond cond_code(const enum InstructionKind k) {
+    switch (k) {
+        case IRK_Lt: return XC_L;
+        case IRK_Gt: return XC_G;
+        case IRK_Le: return XC_LE;
+        case IRK_Ge: return XC_GE;
+        default: return XC_E;
+    }
+}
+
+// `dst`の値を`count`ビットずらす。`emit_asmcode.c`の`emit_shift`と同じ
+static int calc_shift(struct AsmGen* self, const enum X64Shift op, const int size,
+    const struct X64Opnd count, const int dst) {
+    TRY(x64_push(self, reg64(RAX)));
+    TRY(x64_push(self, reg64(RCX)));
+    TRY(x64_push(self, count.kind == XO_Reg ? reg64(count.reg) : count));
+    TRY(x64_push(self, reg64(dst)));
+    TRY(x64_pop(self, RAX));
+    TRY(x64_pop(self, RCX));
+    TRY(x64_shift_cl(self, op, size, x64_reg(RAX, size)));
+    TRY(x64_pop(self, RCX));
+    if (dst == RAX) {
+        return x64_alu(self, XA_Add, 8, x64_imm(8), reg64(RSP));
+    }
+    TRY(x64_mov(self, size, x64_reg(RAX, size), x64_reg(dst, size)));
+    return x64_pop(self, RAX);
+}
+
+// シフトと比較
+static int assemble_operator_bytecode(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
+    const enum InstructionKind k = ir->kinds[idx];
+    const int is_shift = k == IRK_Shl || k == IRK_Shr;
+    const NodeIdx lv = ir->left_idx[idx];
+    const NodeIdx rv = ir->right_idx[idx];
+    const enum InstructionType ty = is_shift ? ir->types[idx] : value_type(ir, lv);
+    if (is_shift && ty != IRT_I32 && ty != IRT_I64) {
+        LOG_ERR("計算できる型はintとi64だけです");
+        return -1;
+    }
+    const int size = type_size(ty);
+    struct X64Opnd left, right;
+    TRY(get_operand(ir, lv, ty, &left));
+    TRY(get_operand(ir, rv, is_shift ? value_type(ir, rv) : ty, &right));
+    release_dead_reg(ir, lv, idx);
+    const int reg = alloc_reg(ir->val_idx[idx]);
+    TRY(reg);
+    const struct X64Opnd dst = x64_reg(reg, size);
+    if (!(left.kind == XO_Reg && left.reg == reg && left.size == size)) {
+        TRY(x64_mov(self, size, left, dst));
+    }
+
+    if (is_shift) {
+        const enum X64Shift op = k == IRK_Shl ? XS_Shl : XS_Sar;
+        if (right.kind == XO_Imm) {
+            TRY(x64_shift_imm(self, op, size, (int)(right.imm & (size * 8 - 1)), dst));
+        } else {
+            TRY(calc_shift(self, op, size, right, reg));
+        }
+    } else {
+        if (right.kind == XO_Imm && (right.imm < INT32_MIN || right.imm > INT32_MAX)) {
+            const int tmp = reg == RAX ? RCX : RAX;
+            TRY(x64_push(self, reg64(tmp)));
+            TRY(x64_mov(self, 8, right, reg64(tmp)));
+            TRY(x64_alu(self, XA_Cmp, 8, reg64(tmp), dst));
+            TRY(x64_pop(self, tmp));
+        } else {
+            TRY(x64_alu(self, XA_Cmp, size, right, dst));
+        }
+        TRY(x64_setcc(self, cond_code(k), reg));
+        TRY(x64_movzx8(self, reg, reg));
+    }
+    release_dead_reg(ir, rv, idx);
+    release_dead_reg(ir, ir->val_idx[idx], idx);
+    return 0;
+}
+
 // IRK_Ret
 static int assemble_ret(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
     const NodeIdx val = ir->left_idx[idx];
@@ -470,6 +546,14 @@ int assemble_bytecode(struct AsmGen*restrict self, const struct Instructions*res
         case IRK_Mul:
         case IRK_Div:
             return assemble_calcul_bytecode(self, ir, idx);
+        case IRK_Shl:
+        case IRK_Shr:
+        case IRK_Eq:
+        case IRK_Lt:
+        case IRK_Gt:
+        case IRK_Le:
+        case IRK_Ge:
+            return assemble_operator_bytecode(self, ir, idx);
         case IRK_Jmp:
         case IRK_JmpIf:
             return assemble_jmp(self, ir, idx);

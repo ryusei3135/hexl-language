@@ -29,6 +29,26 @@ enum TknKind {
     TK_EqEq,
     // `&` アドレスを取る
     TK_Amp,
+
+    // `++` `--`
+    TK_PlusPlus,
+    TK_MinusMinus,
+    // `<=` `>=` `<<` `>>`
+    TK_Le,
+    TK_Ge,
+    TK_Shl,
+    TK_Shr,
+    // `+=` `-=` `*=` `/=` `<<=` `>>=`
+    TK_PlusEq,
+    TK_MinusEq,
+    TK_StarEq,
+    TK_SlashEq,
+    TK_ShlEq,
+    TK_ShrEq,
+    // `!` `&&` `||`
+    TK_Not,
+    TK_AndAnd,
+    TK_OrOr,
 };
 
 /* TknKind と同じ順序で並べること */
@@ -38,10 +58,14 @@ static const char *const TK_NAME[] = {
     "Equal", "Slash", "Comma", "LBracket", "RBracket", 
     "l angle bracket", "r angle bracket", "dot", "pipe",
     
-    "ColonColon", "equal equal", "amp"
+    "ColonColon", "equal equal", "amp",
+    "++", "--", "<=", ">=", "<<", ">>",
+    "+=", "-=", "*=", "/=", "<<=", ">>=",
+    "!", "&&", "||"
 };
 
 struct Tkn {
     enum TknKind kind;
     int val_idx;    /* str_table のインデックス。値がない場合は -1 */
+    int newline_before;    /* 直前のトークンとの間に改行があれば 1 */
 };

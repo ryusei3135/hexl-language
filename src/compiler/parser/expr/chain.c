@@ -367,7 +367,7 @@ void parse_chain(struct Parser*restrict self, struct Scopes*restrict out, const 
                 if (i > 0) {
                     expect(self, TK_Comma);
                 }
-                args[i] = parse_expr_add(self);
+                args[i] = parse_expr(self);
                 if (args[i] == UINT32_MAX) {
                     exit(1);
                 }

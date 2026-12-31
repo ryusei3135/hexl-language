@@ -168,7 +168,7 @@ NodeIdx make_jmp_node(struct Parser* self, const NodeIdx label_name_idx) {
         }
         advance_tkn(self);
         expect_jmp_tkn(self, TK_LParen);
-        cond = parse_expr_add(self);
+        cond = parse_expr(self);
         if (cond == UINT32_MAX) {
             exit(1);
         }

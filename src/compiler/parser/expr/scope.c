@@ -73,7 +73,7 @@ NodeIdx parse_struct_lit(struct Parser* self, const NodeIdx ty_idx) {
         const NodeIdx field = token->val_idx;
         advance_tkn(self);
         expect_tkn(self, TK_Colon);
-        const NodeIdx value = parse_expr_add(self);
+        const NodeIdx value = parse_expr(self);
         if (value == UINT32_MAX) {
             exit(1);
         }
@@ -98,6 +98,73 @@ static void append_def(struct Parser*restrict self, struct Scopes*restrict stmts
     }
 }
 
+// `+=` などと `++` `--` が使う演算。違えば 0
+static int compound_op(const enum TknKind tkn, enum NodeKind* op) {
+    switch (tkn) {
+        case TK_PlusEq: case TK_PlusPlus: *op = Add; return 1;
+        case TK_MinusEq: case TK_MinusMinus: *op = Sub; return 1;
+        case TK_StarEq: *op = Mul; return 1;
+        case TK_SlashEq: *op = Div; return 1;
+        case TK_ShlEq: *op = Shl; return 1;
+        case TK_ShrEq: *op = Shr; return 1;
+        default: return 0;
+    }
+}
+
+static NodeIdx one_literal(struct Parser* self) {
+    const int one = push_str_table("1", 1);
+    if (one < 0) {
+        LOG_ERR("メモリの確保に失敗しました");
+        exit(1);
+    }
+    return (NodeIdx)push_nodes(&self->nodes, NumLiteral, (NodeIdx)one, UINT32_MAX);
+}
+
+// 代入先が名前なら`name`、`[ptr]`なら`ptr`を渡し、使わない方は UINT32_MAX
+static void append_op_assign(struct Parser*restrict self, struct Scopes*restrict stmts,
+    const NodeIdx name, const NodeIdx ptr, const enum NodeKind op, const NodeIdx value) {
+    if (value == UINT32_MAX) {
+        exit(1);
+    }
+    const NodeIdx op_node = (NodeIdx)push_nodes(&self->nodes, op, UINT32_MAX, value);
+    const NodeIdx node = ptr == UINT32_MAX
+        ? (NodeIdx)push_nodes(&self->nodes, OpAssign, name, op_node)
+        : (NodeIdx)push_nodes(&self->nodes, DerefOpAssign, ptr, op_node);
+    append(stmts, node);
+}
+
+// `[ptr]` の式を読む (current_tknは`[`)
+static NodeIdx parse_deref_target(struct Parser* self) {
+    expect_tkn(self, TK_LBracket);
+    const NodeIdx ptr = parse_expr(self);
+    if (ptr == UINT32_MAX) {
+        exit(1);
+    }
+    expect_tkn(self, TK_RBracket);
+    return ptr;
+}
+
+// `++name` `--name` `++[ptr]` `--[ptr]`
+static void parse_prefix_op(struct Parser*restrict self, struct Scopes*restrict stmts) {
+    enum NodeKind op;
+    compound_op(GET_TKN_KIND(self), &op);
+    advance_tkn(self);
+    const struct Tkn* token = current_tkn(self);
+    TryNullExit(token);
+    if (token->kind == TK_LBracket) {
+        const NodeIdx ptr = parse_deref_target(self);
+        append_op_assign(self, stmts, UINT32_MAX, ptr, op, one_literal(self));
+        return;
+    }
+    if (token->kind != TK_Ident) {
+        LOG_ERR("`++`と`--`は変数か`[ptr]`に使います %s", TK_NAME[token->kind]);
+        exit(1);
+    }
+    const NodeIdx name = token->val_idx;
+    advance_tkn(self);
+    append_op_assign(self, stmts, name, UINT32_MAX, op, one_literal(self));
+}
+
 // `{}`の中の1項目を読んで`stmts`に追加する
 // `top`が真ならトップレベルの`{}`の中で、関数も定義できる
 void parse_item(struct Parser*restrict self, struct Scopes*restrict stmts, const int top, const NodeIdx block_param) {
@@ -107,20 +174,29 @@ void parse_item(struct Parser*restrict self, struct Scopes*restrict stmts, const
         parse_hole(self, stmts);
         return;
     }
-    // `[ptr] = value`
+    // `[ptr] = value` `[ptr] += value` `[ptr]++`
     if (!top && token->kind == TK_LBracket) {
-        advance_tkn(self);
-        const NodeIdx ptr = parse_expr_add(self);
-        if (ptr == UINT32_MAX) {
-            exit(1);
+        const NodeIdx ptr = parse_deref_target(self);
+        token = current_tkn(self);
+        TryNullExit(token);
+        enum NodeKind op;
+        if (compound_op(token->kind, &op)) {
+            const int step = token->kind == TK_PlusPlus || token->kind == TK_MinusMinus;
+            advance_tkn(self);
+            append_op_assign(self, stmts, UINT32_MAX, ptr, op,
+                step ? one_literal(self) : parse_expr(self));
+            return;
         }
-        expect_tkn(self, TK_RBracket);
         expect_tkn(self, TK_Equal);
-        const NodeIdx value = parse_expr_add(self);
+        const NodeIdx value = parse_expr(self);
         if (value == UINT32_MAX) {
             exit(1);
         }
         append(stmts, (NodeIdx)push_nodes(&self->nodes, DerefAssign, ptr, value));
+        return;
+    }
+    if (!top && (token->kind == TK_PlusPlus || token->kind == TK_MinusMinus)) {
+        parse_prefix_op(self, stmts);
         return;
     }
     if (token->kind != TK_Ident) {
@@ -176,11 +252,20 @@ void parse_item(struct Parser*restrict self, struct Scopes*restrict stmts, const
     // `name = value` 再代入
     if (!top && token->kind == TK_Equal) {
         advance_tkn(self);
-        const NodeIdx value = parse_expr_add(self);
+        const NodeIdx value = parse_expr(self);
         if (value == UINT32_MAX) {
             exit(1);
         }
         append(stmts, (NodeIdx)push_nodes(&self->nodes, Assign, name_idx, value));
+        return;
+    }
+    // `name += value` `name++`
+    enum NodeKind op;
+    if (!top && compound_op(token->kind, &op)) {
+        const int step = token->kind == TK_PlusPlus || token->kind == TK_MinusMinus;
+        advance_tkn(self);
+        append_op_assign(self, stmts, name_idx, UINT32_MAX, op,
+            step ? one_literal(self) : parse_expr(self));
         return;
     }
     expect_tkn(self, TK_Colon);
@@ -228,7 +313,7 @@ void parse_item(struct Parser*restrict self, struct Scopes*restrict stmts, const
     const struct Tkn* after = peek_tkn(self);
     // `name: Struct::func()` 型は戻り値の型から推論する
     if (token->kind == TK_Ident && after != NULL && after->kind == TK_ColonColon) {
-        const NodeIdx call = parse_expr_add(self);
+        const NodeIdx call = parse_expr(self);
         if (call == UINT32_MAX || self->nodes.kind[call] != CallExpr) {
             LOG_ERR("型を省略できるのは`Struct::func()`だけで初期化するときです: %s",
                 str_table_get(name_idx));
@@ -262,7 +347,7 @@ void parse_item(struct Parser*restrict self, struct Scopes*restrict stmts, const
         if (token->kind == TK_Equal) {
             advance_tkn(self);
         }
-        val_idx = parse_expr_add(self);
+        val_idx = parse_expr(self);
     }
     // `name: ret value` の`name`が変数かブロックなら、そこに代入して抜ける
     if (!top && self->nodes.kind[ty_idx] == RetTy &&
@@ -499,7 +584,7 @@ static void parse_call(struct Parser*restrict self, const NodeIdx name_idx, stru
         if (i > 0) {
             expect_tkn(self, TK_Comma);
         }
-        const NodeIdx val_idx = parse_expr_add(self);
+        const NodeIdx val_idx = parse_expr(self);
         if (val_idx == UINT32_MAX) {
             exit(1);
         }

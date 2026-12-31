@@ -231,6 +231,9 @@ const char* get_node_kind_txt(const enum NodeKind kind) {
         [ScopeLabel] = "scope label",
         [Assign] = "assign",
         [AddrOf] = "address of", [Deref] = "deref", [DerefAssign] = "deref assign",
+        [Shl] = "<<", [Shr] = ">>", [Eq] = "==", [Lt] = "<", [Gt] = ">", [Le] = "<=", [Ge] = ">=",
+        [Not] = "!", [LogAnd] = "&&", [LogOr] = "||",
+        [OpAssign] = "op assign", [DerefOpAssign] = "deref op assign",
     };
     const size_t i = (size_t)(unsigned char)kind;
 

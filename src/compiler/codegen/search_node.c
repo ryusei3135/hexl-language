@@ -35,6 +35,7 @@ enum OperandKind search_node_is_val(
             case IRK_Sub:
             case IRK_Mul:
             case IRK_Div:
+            case IRK_Shl: case IRK_Shr: case IRK_Eq: case IRK_Lt: case IRK_Gt: case IRK_Le: case IRK_Ge:
             case IRK_Load:
             case IRK_Call:
             case IRK_Addr:

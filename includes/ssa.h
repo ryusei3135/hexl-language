@@ -36,7 +36,17 @@ enum InstructionKind {
     // val=読んだ値, left=ポインタの値
     IRK_LoadPtr,
     // val=ポインタの値, right=書く値
-    IRK_StorePtr
+    IRK_StorePtr,
+    // val=結果, left=ずらす値, right=ずらすビット数
+    IRK_Shl,
+    // 符号を保つ右シフト
+    IRK_Shr,
+    // val=結果(0か1), left, right=比べる値。typeは結果の型で、比べる幅は値の型で決まる
+    IRK_Eq,
+    IRK_Lt,
+    IRK_Gt,
+    IRK_Le,
+    IRK_Ge
 };
 
 enum InstructionType {

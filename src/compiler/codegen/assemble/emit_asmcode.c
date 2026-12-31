@@ -109,6 +109,7 @@ static NodeIdx def_position(
     for (NodeIdx i = 0; i < ir->ir_len; i++) {
         switch (ir->kinds[i]) {
             case IRK_Add: case IRK_Sub: case IRK_Mul: case IRK_Div:
+            case IRK_Shl: case IRK_Shr: case IRK_Eq: case IRK_Lt: case IRK_Gt: case IRK_Le: case IRK_Ge:
             case IRK_Load: case IRK_Call: case IRK_Mem: case IRK_Mov:
             case IRK_Addr: case IRK_LoadPtr:
                 if (ir->val_idx[i] == val) return i;
@@ -147,6 +148,7 @@ static int is_used_in(const struct Instructions* ir, const NodeIdx val,
             case IRK_Sub:
             case IRK_Mul:
             case IRK_Div:
+            case IRK_Shl: case IRK_Shr: case IRK_Eq: case IRK_Lt: case IRK_Gt: case IRK_Le: case IRK_Ge:
                 if (ir->left_idx[i] == val || ir->right_idx[i] == val) return 1;
                 break;
             case IRK_Ret:
@@ -579,6 +581,152 @@ static int assemble_call(struct AsmGen*restrict self, const struct Instructions*
         release_dead_reg(ir, val, idx);
     }
     return 0;
+}
+
+// 比較の条件の名前。大小は符号つき
+static const char* cond_name(const enum InstructionKind k) {
+    switch (k) {
+        case IRK_Lt: return "l";
+        case IRK_Gt: return "g";
+        case IRK_Le: return "le";
+        case IRK_Ge: return "ge";
+        default: return "e";
+    }
+}
+
+// idivはrdx:raxを割るので、使うレジスタをすべて退避する
+static int emit_div(struct AsmGen* self, const enum InstructionType ty,
+    const char* left, const char* right, const int dst) {
+    const enum OpSize size = convert_irtype_to_opsize(ty);
+    EMIT("pushq %%rax");
+    EMIT("pushq %%rcx");
+    EMIT("pushq %%rdx");
+    // どちらの値がrax, rcx, rdxにあっても壊れないように、一旦積んでから降ろす
+    EMIT("pushq %s", right);
+    EMIT("pushq %s", left);
+    EMIT("popq %%rax");
+    EMIT("popq %%rcx");
+    EMIT("%s", ty == IRT_I64 ? "cqo" : "cdq");
+    EMIT("idiv%c %%%s", convert_irtype_to_suffix(ty), x64_register_map[size][1]);
+    EMIT("popq %%rdx");
+    EMIT("popq %%rcx");
+    if (dst == 0) {
+        EMIT("addq $8, %%rsp");
+        return 0;
+    }
+    EMIT("mov%c %%%s, %%%s", convert_irtype_to_suffix(ty),
+        x64_register_map[size][0], x64_register_map[size][dst]);
+    EMIT("popq %%rax");
+    return 0;
+}
+
+// `dst`の値を`count`ビットずらす。ビット数はclに置く
+static int emit_shift(struct AsmGen* self, const enum InstructionType ty,
+    const char* mnemo, const char* count, const int dst) {
+    const enum OpSize size = convert_irtype_to_opsize(ty);
+    const char suffix = convert_irtype_to_suffix(ty);
+    EMIT("pushq %%rax");
+    EMIT("pushq %%rcx");
+    EMIT("pushq %s", count);
+    EMIT("pushq %%%s", reg64(dst));
+    EMIT("popq %%rax");
+    EMIT("popq %%rcx");
+    EMIT("%s%c %%cl, %%%s", mnemo, suffix, x64_register_map[size][0]);
+    EMIT("popq %%rcx");
+    if (dst == 0) {
+        EMIT("addq $8, %%rsp");
+        return 0;
+    }
+    EMIT("mov%c %%%s, %%%s", suffix, x64_register_map[size][0], x64_register_map[size][dst]);
+    EMIT("popq %%rax");
+    return 0;
+}
+
+// `push`に書ける形にする。レジスタは64bitの名前にする
+static void push_operand(const struct Instructions* ir, const NodeIdx val,
+    const char* src, char* out, const size_t out_len) {
+    const int reg = find_reg_idx_by_val_idx(val);
+    if (find_stack_def(ir, val) == -1 && reg != -1) {
+        snprintf(out, out_len, "%%%s", reg64(reg));
+    } else {
+        snprintf(out, out_len, "%s", src);
+    }
+}
+
+// 割り算、シフト、比較のアセンブリコードを出力
+int assemble_operator_asmcode(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
+    const enum InstructionKind k = ir->kinds[idx];
+    const int is_compare = k >= IRK_Eq;
+    const NodeIdx left = ir->left_idx[idx];
+    const NodeIdx right = ir->right_idx[idx];
+    // 比較は比べる値の幅、それ以外は結果の幅で計算する
+    const enum InstructionType ty = is_compare ? value_type(ir, left) : ir->types[idx];
+    if (!is_compare && ty != IRT_I32 && ty != IRT_I64) {
+        LOG_ERR("計算できる型はintとi64だけです");
+        return -1;
+    }
+    const enum OpSize size = convert_irtype_to_opsize(ty);
+    const char suffix = convert_irtype_to_suffix(ty);
+    char* l = make_operand(ir, left, ty);
+    char* r = make_operand(ir, right,
+        k == IRK_Shl || k == IRK_Shr ? value_type(ir, right) : ty);
+    if (l == NULL || r == NULL) {
+        free(l);
+        free(r);
+        return -1;
+    }
+    char l64[BUF_SIZE / 2];
+    char r64[BUF_SIZE / 2];
+    push_operand(ir, left, l, l64, sizeof(l64));
+    push_operand(ir, right, r, r64, sizeof(r64));
+
+    release_dead_reg(ir, left, idx);
+    const int reg = bind_reg_to_val_idx(ir->val_idx[idx]);
+    if (reg == -1) {
+        LOG_ERR("レジスタが足りません(stackへの退避は未実装)");
+        free(l);
+        free(r);
+        return -1;
+    }
+    char dst[8];
+    snprintf(dst, sizeof(dst), "%%%s", x64_register_map[size][reg]);
+
+    int result = 0;
+    if (k == IRK_Div) {
+        result = emit_div(self, ty, l64, r64, reg);
+    } else {
+        if (strcmp(l, dst) != 0) {
+            EMIT("mov%c %s, %s", suffix, l, dst);
+        }
+        if (k == IRK_Shl || k == IRK_Shr) {
+            const char* mnemo = k == IRK_Shl ? "sal" : "sar";
+            if (r[0] == '$') {
+                EMIT("%s%c $%lld, %s", mnemo, suffix,
+                    strtoll(r + 1, NULL, 10) & (ty == IRT_I64 ? 63 : 31), dst);
+            } else {
+                result = emit_shift(self, ty, mnemo, r64, reg);
+            }
+        } else {
+            if (r[0] == '$' && !is_imm32(r)) {
+                // 32bitを超える即値は、別のレジスタに入れてから比べる
+                const int tmp = reg == 0 ? 1 : 0;
+                EMIT("pushq %%%s", reg64(tmp));
+                EMIT("movq %s, %%%s", r, reg64(tmp));
+                EMIT("cmpq %%%s, %s", reg64(tmp), dst);
+                EMIT("popq %%%s", reg64(tmp));
+            } else {
+                EMIT("cmp%c %s, %s", suffix, r, dst);
+            }
+            EMIT("set%s %%%s", cond_name(k), x64_register_map[DB][reg]);
+            // 上位は0になるので、64bitの値としても使える
+            EMIT("movzbl %%%s, %%%s", x64_register_map[DB][reg], x64_register_map[DD][reg]);
+        }
+    }
+    free(l);
+    free(r);
+    release_dead_reg(ir, right, idx);
+    release_dead_reg(ir, ir->val_idx[idx], idx);
+    return result;
 }
 
 int assemble_struct_code(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {

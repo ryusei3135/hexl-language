@@ -28,6 +28,19 @@ int gen_assign(struct IR* self, const NodeIdx name_idx, const NodeIdx value_idx)
 int gen_field_get(struct IR*restrict self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx*restrict out_value);
 int gen_value_call(struct IR*restrict self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx*restrict out_value);
 int gen_stmt_call(struct IR* self, const NodeIdx node_idx);
+// 演算子
+// 型が`char`なら1
+int is_char_ty(const struct Nodes* n, const NodeIdx ty_idx);
+// 式そのものから決まる型で生成する(数値だけならint)
+int gen_natural(struct IR* self, const NodeIdx expr, NodeIdx* out_value);
+int gen_compare(struct IR*restrict self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx*restrict out_value);
+int gen_not(struct IR*restrict self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx*restrict out_value);
+int gen_logical(struct IR*restrict self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx*restrict out_value);
+int gen_op_assign(struct IR* self, const NodeIdx name_idx, const NodeIdx op_idx);
+int gen_deref_op_assign(struct IR* self, const NodeIdx ptr_idx, const NodeIdx op_idx);
+// gen_ir.c
+// inline変数の型ノード
+NodeIdx inline_var_ty(const uint32_t idx);
 // 構造体に関する文なら処理して1、違えば0、エラーは負
 int gen_struct_def(struct IR* self, const NodeIdx def_var_idx, const NodeIdx value_idx);
 int gen_params(struct IR* self, const uint32_t func_idx, const NodeIdx ret_ty_idx);

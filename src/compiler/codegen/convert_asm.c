@@ -119,11 +119,21 @@ int convert_ssa_to_asmcode(
             case IRK_Add:
             case IRK_Sub:
             case IRK_Mul:
-            case IRK_Div:
                 push_space_for_buf();
                 if (assemble_calcul_asmcode(ir, i) == -1)
                     return -1;
                 push_asmcode_to_stack(self);
+                break;
+            case IRK_Div:
+            case IRK_Shl:
+            case IRK_Shr:
+            case IRK_Eq:
+            case IRK_Lt:
+            case IRK_Gt:
+            case IRK_Le:
+            case IRK_Ge:
+                if (assemble_operator_asmcode(self, ir, i) == -1)
+                    return -1;
                 break;
             case IRK_Jmp:
             case IRK_JmpIf:

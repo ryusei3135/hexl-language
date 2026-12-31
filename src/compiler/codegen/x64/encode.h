@@ -46,6 +46,13 @@ enum X64Unary {
     XU_Idiv = 7,
 };
 
+// シフト命令。値はModRMの拡張
+enum X64Shift {
+    XS_Shl = 4,
+    XS_Shr = 5,
+    XS_Sar = 7,
+};
+
 // 条件ジャンプの条件。値はオペコードの下位4bit
 enum X64Cond {
     XC_O, XC_NO, XC_B, XC_AE, XC_E, XC_NE, XC_BE, XC_A,
@@ -68,6 +75,14 @@ int x64_idiv(struct AsmGen* self, const int size, const int reg);
 int x64_unary(struct AsmGen* self, const enum X64Unary op, const int size, const struct X64Opnd rm);
 // `src`はレジスタか即値
 int x64_test(struct AsmGen* self, const int size, const struct X64Opnd src, const struct X64Opnd dst);
+// ビット数が即値のシフトと、clのシフト
+int x64_shift_imm(struct AsmGen* self, const enum X64Shift op, const int size, const int count,
+    const struct X64Opnd rm);
+int x64_shift_cl(struct AsmGen* self, const enum X64Shift op, const int size, const struct X64Opnd rm);
+// 条件が成り立てば1、違えば0を、レジスタの下位8bitに入れる
+int x64_setcc(struct AsmGen* self, const enum X64Cond cond, const int reg);
+// `src`の下位8bitをゼロ拡張して、32bitの`dst`に入れる
+int x64_movzx8(struct AsmGen* self, const int src, const int dst);
 // cqo (size 8) か cdq (size 4)
 int x64_sign_extend_rax(struct AsmGen* self, const int size);
 int x64_push(struct AsmGen* self, const struct X64Opnd src);

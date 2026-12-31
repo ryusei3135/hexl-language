@@ -3,7 +3,7 @@
 #include "node.h"
 #include "parse.h"
 
-NodeIdx parse_expr_add(struct Parser* self);
+NodeIdx parse_expr(struct Parser* self);
 
 // `(args)`を読んで`callee`の呼び出し(CallExpr)を作る (current_tknは`(`)
 NodeIdx parse_call_args(struct Parser* self, const NodeIdx callee);

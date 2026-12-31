@@ -264,6 +264,48 @@ int x64_test(struct AsmGen* self, const int size, const struct X64Opnd src, cons
     return flush(self, &in);
 }
 
+static int shift(struct AsmGen* self, const uint8_t opcode, const enum X64Shift op, const int size,
+    const struct X64Opnd rm, const int count) {
+    struct Insn in = {0};
+    if (rm.kind == XO_Imm || (rm.kind == XO_Reg && rm.size != size)) {
+        return bad_operand("shift");
+    }
+    // バイトの命令はオペコードが1つ小さい
+    put_op1(&in, size, (uint8_t)(size == 1 ? opcode - 1 : opcode), (int)op, 0, rm);
+    if (opcode == 0xC1) {
+        put8(&in, (uint8_t)count);
+    }
+    return flush(self, &in);
+}
+
+int x64_shift_imm(struct AsmGen* self, const enum X64Shift op, const int size, const int count,
+    const struct X64Opnd rm) {
+    // 1ビットは専用の短い形式
+    return shift(self, count == 1 ? 0xD1 : 0xC1, op, size, rm, count);
+}
+
+int x64_shift_cl(struct AsmGen* self, const enum X64Shift op, const int size, const struct X64Opnd rm) {
+    return shift(self, 0xD3, op, size, rm, 0);
+}
+
+int x64_setcc(struct AsmGen* self, const enum X64Cond cond, const int reg) {
+    struct Insn in = {0};
+    const uint8_t op[] = {0x0F, (uint8_t)(0x90 + cond)};
+    put_modrm(&in, 1, op, 2, 0, 0, x64_reg(reg, 1));
+    return flush(self, &in);
+}
+
+int x64_movzx8(struct AsmGen* self, const int src, const int dst) {
+    struct Insn in = {0};
+    static const uint8_t movzbl[] = {0x0F, 0xB6};
+    // 命令は32bitなので、sil などに必要なREXはここで付ける
+    if (needs_rex_for_byte(src) && dst < 8) {
+        put8(&in, 0x40);
+    }
+    put_modrm(&in, 4, movzbl, 2, dst, 1, x64_reg(src, 1));
+    return flush(self, &in);
+}
+
 int x64_sign_extend_rax(struct AsmGen* self, const int size) {
     struct Insn in = {0};
     if (size == 8) put8(&in, 0x48);

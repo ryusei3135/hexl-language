@@ -68,6 +68,25 @@ enum NodeKind: char {
     Deref,
     // `[ptr] = value` left=ポインタの式, right=書く値
     DerefAssign,
+    // `<<` `>>`
+    Shl,
+    Shr,
+    // `==` `<` `>` `<=` `>=`
+    Eq,
+    Lt,
+    Gt,
+    Le,
+    Ge,
+    // `!x` left=式
+    Not,
+    // `&&` `||` (左辺で決まれば右辺は評価しない)
+    LogAnd,
+    LogOr,
+    // `name += value` left=名前 (str_table), right=演算のノード(leftは使わない, right=value)
+    // `name++` は value が 1 の `name += 1`
+    OpAssign,
+    // `[ptr] += value` left=ポインタの式, right=OpAssignと同じ演算のノード
+    DerefOpAssign,
 };
 
 struct Nodes {

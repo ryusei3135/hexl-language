@@ -89,6 +89,7 @@ static int gen_jmp(struct IR* self, const NodeIdx node_idx) {
 static int defines_value(const struct Instructions* ir, const uint32_t i) {
     switch (ir->kinds[i]) {
         case IRK_Add: case IRK_Sub: case IRK_Mul: case IRK_Div:
+        case IRK_Shl: case IRK_Shr: case IRK_Eq: case IRK_Lt: case IRK_Gt: case IRK_Le: case IRK_Ge:
         case IRK_Load: case IRK_Call: case IRK_Mem:
         case IRK_Addr: case IRK_LoadPtr:
             return ir->val_idx[i] != UINT32_MAX;
@@ -100,6 +101,7 @@ static int defines_value(const struct Instructions* ir, const uint32_t i) {
 static int uses_value(const struct Instructions* ir, const uint32_t i, const NodeIdx val) {
     switch (ir->kinds[i]) {
         case IRK_Add: case IRK_Sub: case IRK_Mul: case IRK_Div:
+        case IRK_Shl: case IRK_Shr: case IRK_Eq: case IRK_Lt: case IRK_Gt: case IRK_Le: case IRK_Ge:
             return ir->left_idx[i] == val || ir->right_idx[i] == val;
         case IRK_Ret: case IRK_Arg: case IRK_LoadPtr:
             return ir->left_idx[i] == val;
@@ -234,6 +236,10 @@ static int expand_inline_var(struct IR*restrict self, const uint32_t idx, NodeId
     return r;
 }
 
+NodeIdx inline_var_ty(const uint32_t idx) {
+    return inline_vars[idx].ty_idx;
+}
+
 static void del_inline_vars(void) {
     for (uint32_t i = 0; i < inline_vars_len; i++) {
         del_var_table(&inline_vars[i].scope);
@@ -295,6 +301,12 @@ int gen_expr(struct IR*restrict self, const NodeIdx expr_ty_idx, const NodeIdx n
             // 変数はすでに値IDを持っているので、命令を増やさずそのまま使う
             *out_value = var_def_idx;
             return 0;
+        case Eq: case Lt: case Gt: case Le: case Ge:
+            return gen_compare(self, ty_idx, node_idx, out_value);
+        case Not:
+            return gen_not(self, ty_idx, node_idx, out_value);
+        case LogAnd: case LogOr:
+            return gen_logical(self, ty_idx, node_idx, out_value);
         default:
             break;
     }
@@ -305,6 +317,8 @@ int gen_expr(struct IR*restrict self, const NodeIdx expr_ty_idx, const NodeIdx n
         case Sub: ik = IRK_Sub; break;
         case Mul: ik = IRK_Mul; break;
         case Div: ik = IRK_Div; break;
+        case Shl: ik = IRK_Shl; break;
+        case Shr: ik = IRK_Shr; break;
         default:
             LOG_ERR("IR生成に対応していないノードです: %d", nodes->kind[node_idx]);
             return -1;
@@ -313,7 +327,16 @@ int gen_expr(struct IR*restrict self, const NodeIdx expr_ty_idx, const NodeIdx n
     NodeIdx left_value;
     NodeIdx right_value;
     TRY_GEN_EXPR(gen_expr(self, ty_idx, nodes->left[node_idx], &left_value));
-    TRY_GEN_EXPR(gen_expr(self, ty_idx, nodes->right[node_idx], &right_value));
+    if (ik == IRK_Shl || ik == IRK_Shr) {
+        // ずらすビット数は、ずらす値の型と関係ない
+        TRY_GEN_EXPR(gen_natural(self, nodes->right[node_idx], &right_value));
+    } else {
+        TRY_GEN_EXPR(gen_expr(self, ty_idx, nodes->right[node_idx], &right_value));
+    }
+    if (is_char_ty(nodes, ty_idx)) {
+        LOG_ERR("charの計算はできません(intかi64を使ってください)");
+        return -1;
+    }
 
     if (self->val_idx_count == UINT32_MAX) {
         LOG_ERR("IRの値idxが上限に達しました");
@@ -563,6 +586,12 @@ int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const NodeIdx 
                 break;
             case DerefAssign:
                 TRY_GEN_EXPR(gen_deref_assign(self, nodes->left[stmt_idx], nodes->right[stmt_idx]));
+                break;
+            case OpAssign:
+                TRY_GEN_EXPR(gen_op_assign(self, nodes->left[stmt_idx], nodes->right[stmt_idx]));
+                break;
+            case DerefOpAssign:
+                TRY_GEN_EXPR(gen_deref_op_assign(self, nodes->left[stmt_idx], nodes->right[stmt_idx]));
                 break;
             // 戻り値を使わないメソッドの呼び出し
             case CallExpr:

@@ -16,8 +16,11 @@ enum Form {
     F_Lea,
     F_Push,
     F_Pop,
+    F_Shift,    /* arg: enum X64Shift */
     /* ここまではサイズの接尾辞をつけられる */
     F_Movsx,    /* arg: 元のサイズ */
+    F_Movzbl,
+    F_Setcc,    /* arg: enum X64Cond */
     F_Movabs,
     F_SignExt,  /* arg: サイズ */
     F_Jmp,
@@ -52,6 +55,11 @@ static int find_mnemonic(const char* name, struct Mnemonic* out) {
         {"lea", F_Lea, 0}, {"push", F_Push, 0}, {"pop", F_Pop, 0},
         {"movsbq", F_Movsx, 1}, {"movslq", F_Movsx, 4},
         {"movabsq", F_Movabs, 0},
+        {"movzbl", F_Movzbl, 0},
+        {"sal", F_Shift, XS_Shl}, {"shl", F_Shift, XS_Shl}, {"shr", F_Shift, XS_Shr}, {"sar", F_Shift, XS_Sar},
+        {"sete", F_Setcc, XC_E}, {"setz", F_Setcc, XC_E}, {"setne", F_Setcc, XC_NE}, {"setnz", F_Setcc, XC_NE},
+        {"setl", F_Setcc, XC_L}, {"setge", F_Setcc, XC_GE}, {"setle", F_Setcc, XC_LE}, {"setg", F_Setcc, XC_G},
+        {"setb", F_Setcc, XC_B}, {"setae", F_Setcc, XC_AE}, {"setbe", F_Setcc, XC_BE}, {"seta", F_Setcc, XC_A},
         {"cqo", F_SignExt, 8}, {"cqto", F_SignExt, 8}, {"cdq", F_SignExt, 4}, {"cltd", F_SignExt, 4},
         {"jmp", F_Jmp, 0}, {"call", F_Call, 0}, {"callq", F_Call, 0},
         {"leave", F_Leave, 0}, {"leaveq", F_Leave, 0}, {"retq", F_Ret, 0},
@@ -139,10 +147,11 @@ static int branch(struct Assembler* as, const struct Mnemonic* m, const struct A
 static int operand_count_ok(const enum Form form, const int n) {
     switch (form) {
         case F_Mov: case F_Alu: case F_Test: case F_Lea: case F_Movsx: case F_Movabs:
+        case F_Movzbl: case F_Shift:
             return n == 2;
         case F_Unary: case F_Imul:
             return n == 1 || n == 2;
-        case F_Push: case F_Pop: case F_Jmp: case F_Jcc: case F_Call:
+        case F_Push: case F_Pop: case F_Setcc: case F_Jmp: case F_Jcc: case F_Call:
             return n == 1;
         default:
             return n == 0;
@@ -192,6 +201,32 @@ static int encode(struct Assembler* as, const struct Mnemonic* m, int size,
                 break;
             }
             return x64_movsx64(gen, m->arg, src, dst.reg);
+        case F_Movzbl:
+            if (src.kind != XO_Reg || src.size != 1 || dst.kind != XO_Reg || dst.size != 4) {
+                break;
+            }
+            return x64_movzx8(gen, src.reg, dst.reg);
+        case F_Setcc:
+            if (src.kind != XO_Reg || src.size != 1) {
+                break;
+            }
+            return x64_setcc(gen, (enum X64Cond)m->arg, src.reg);
+        case F_Shift:
+            // 幅は接尾辞か、ずらされるレジスタで決まる
+            if (size == 0 && dst.kind == XO_Reg) {
+                size = dst.size;
+            }
+            if (size == 0) {
+                break;
+            }
+            if (src.kind == XO_Imm && src.imm >= 0 && src.imm <= UINT8_MAX) {
+                return x64_shift_imm(gen, (enum X64Shift)m->arg, size, (int)src.imm, dst);
+            }
+            // `%cl`
+            if (src.kind == XO_Reg && src.size == 1 && src.reg == 1) {
+                return x64_shift_cl(gen, (enum X64Shift)m->arg, size, dst);
+            }
+            break;
         case F_Movabs:
             if (src.kind != XO_Imm || dst.kind != XO_Reg || dst.size != 8 ||
                 (src.imm >= INT32_MIN && src.imm <= INT32_MAX)) {

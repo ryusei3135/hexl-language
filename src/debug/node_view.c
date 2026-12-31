@@ -37,6 +37,18 @@ static const char* node_kind_name(enum NodeKind kind) {
         case AddrOf: return "address of";
         case Deref: return "deref";
         case DerefAssign: return "deref assign";
+        case Shl: return "shl";
+        case Shr: return "shr";
+        case Eq: return "eq";
+        case Lt: return "lt";
+        case Gt: return "gt";
+        case Le: return "le";
+        case Ge: return "ge";
+        case Not: return "not";
+        case LogAnd: return "and";
+        case LogOr: return "or";
+        case OpAssign: return "op assign";
+        case DerefOpAssign: return "deref op assign";
         default: return "Unknown";
     }
 }
@@ -63,6 +75,13 @@ static const char* instruction_kind_name(enum InstructionKind kind) {
         case IRK_Addr: return "addr";
         case IRK_LoadPtr: return "load.ptr";
         case IRK_StorePtr: return "store.ptr";
+        case IRK_Shl: return "shl";
+        case IRK_Shr: return "shr";
+        case IRK_Eq: return "eq";
+        case IRK_Lt: return "lt";
+        case IRK_Gt: return "gt";
+        case IRK_Le: return "le";
+        case IRK_Ge: return "ge";
         default: return "unknown";
     }
 }
@@ -172,6 +191,13 @@ void print_ir(const struct Instructions* instructions) {
             case IRK_Sub:
             case IRK_Mul:
             case IRK_Div:
+            case IRK_Shl:
+            case IRK_Shr:
+            case IRK_Eq:
+            case IRK_Lt:
+            case IRK_Gt:
+            case IRK_Le:
+            case IRK_Ge:
                 printf("IR[%u] v%u = %s.%s v%u, v%u\n",
                     i, value, kind, type, left, right);
                 break;

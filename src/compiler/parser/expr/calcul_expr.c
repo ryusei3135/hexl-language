@@ -7,7 +7,7 @@
 #include "expr.h"
 
 
-static NodeIdx parse_expr_mul(struct Parser* self);
+static NodeIdx parse_expr_unary(struct Parser* self);
 static NodeIdx parse_expr_val(struct Parser* self);
 
 // 次の行の差し込み位置`(expr:expr)*`は呼び出しの`(`ではない
@@ -19,56 +19,82 @@ static int is_hole_ahead(const struct Parser* self) {
 }
 
 
-NodeIdx parse_expr_add(struct Parser* self) {
-    NodeIdx left = parse_expr_mul(self);
-    if (left == UINT32_MAX) {
-        return UINT32_MAX;
-    }
+// 2項演算子。`level`が大きいほど強く結びつく(順番はCと同じ)
+static const struct {
+    enum TknKind tkn;
+    enum NodeKind node;
+    int level;
+} binary_ops[] = {
+    {TK_OrOr, LogOr, 1},
+    {TK_AndAnd, LogAnd, 2},
+    {TK_EqEq, Eq, 3},
+    {TK_LAngleBracket, Lt, 4}, {TK_RAngleBracket, Gt, 4}, {TK_Le, Le, 4}, {TK_Ge, Ge, 4},
+    {TK_Shl, Shl, 5}, {TK_Shr, Shr, 5},
+    {TK_Plus, Add, 6}, {TK_Minus, Sub, 6},
+    {TK_Asterisk, Mul, 7}, {TK_Slash, Div, 7},
+};
 
-    const struct Tkn* token = current_tkn(self);
-    while (token != NULL &&
-           (token->kind == TK_Plus || token->kind == TK_Minus)) {
-        enum TknKind op = token->kind;
-        next_tkn(self);
-        NodeIdx right = parse_expr_mul(self);
+// `level`以上の強さの2項演算子をまとめる。同じ強さは左から
+static NodeIdx parse_binary(struct Parser* self, const int level) {
+    NodeIdx left = parse_expr_unary(self);
+    while (left != UINT32_MAX && self->idx < self->tkns_len) {
+        const enum TknKind tkn = GET_TKN_KIND(self);
+        size_t op = 0;
+        const size_t ops_len = sizeof(binary_ops) / sizeof(binary_ops[0]);
+        while (op < ops_len && binary_ops[op].tkn != tkn) {
+            op++;
+        }
+        if (op == ops_len || binary_ops[op].level < level) {
+            break;
+        }
+        advance_tkn(self);
+        const NodeIdx right = parse_binary(self, binary_ops[op].level + 1);
         if (right == UINT32_MAX) {
             return UINT32_MAX;
         }
-
-        enum NodeKind kind = op == TK_Plus ? Add : Sub;
-        left = (NodeIdx)push_nodes(&self->nodes, kind, left, right);
-        if (left == UINT32_MAX) {
-            return UINT32_MAX;
-        }
-        token = current_tkn(self);
+        left = (NodeIdx)push_nodes(&self->nodes, binary_ops[op].node, left, right);
     }
     return left;
 }
 
-static NodeIdx parse_expr_mul(struct Parser* self) {
-    NodeIdx left = parse_expr_val(self);
-    if (left == UINT32_MAX) {
-        return UINT32_MAX;
+NodeIdx parse_expr(struct Parser* self) {
+    const NodeIdx expr = parse_binary(self, 1);
+    // `x = i++` を、次の行の `++名前` と取り違えないようにする
+    if (expr != UINT32_MAX && self->idx < self->tkns_len &&
+        (GET_TKN_KIND(self) == TK_PlusPlus || GET_TKN_KIND(self) == TK_MinusMinus) &&
+        !self->tkns[self->idx].newline_before) {
+        LOG_ERR("`++`と`--`は文としてだけ書けます(式の中では使えません)");
+        exit(1);
     }
+    return expr;
+}
 
-    const struct Tkn* token = current_tkn(self);
-    while (token != NULL &&
-           (token->kind == TK_Asterisk || token->kind == TK_Slash)) {
-        enum TknKind op = token->kind;
-        next_tkn(self);
-        NodeIdx right = parse_expr_val(self);
-        if (right == UINT32_MAX) {
+// `!x`
+static NodeIdx parse_expr_unary(struct Parser* self) {
+    if (self->idx < self->tkns_len && GET_TKN_KIND(self) == TK_Not) {
+        advance_tkn(self);
+        const NodeIdx operand = parse_expr_unary(self);
+        if (operand == UINT32_MAX) {
             return UINT32_MAX;
         }
-
-        enum NodeKind kind = op == TK_Asterisk ? Mul : Div;
-        left = (NodeIdx)push_nodes(&self->nodes, kind, left, right);
-        if (left == UINT32_MAX) {
-            return UINT32_MAX;
-        }
-        token = current_tkn(self);
+        return (NodeIdx)push_nodes(&self->nodes, Not, operand, UINT32_MAX);
     }
-    return left;
+    return parse_expr_val(self);
+}
+
+// current_tknの`<`が型引数の始まりなら1。`<名前, ..>` の後ろに `(` か `{` が続く形
+// それ以外の`<`は比較
+static int is_generic_ahead(const struct Parser* self) {
+    size_t i = self->idx + 1;
+    while (i + 1 < self->tkns_len && self->tkns[i].kind == TK_Ident) {
+        if (self->tkns[i + 1].kind == TK_Comma) {
+            i += 2;
+            continue;
+        }
+        return self->tkns[i + 1].kind == TK_RAngleBracket && i + 2 < self->tkns_len &&
+            (self->tkns[i + 2].kind == TK_LParen || self->tkns[i + 2].kind == TK_LBrace);
+    }
+    return 0;
 }
 
 static NodeIdx parse_expr_val(struct Parser* self) {
@@ -92,7 +118,8 @@ static NodeIdx parse_expr_val(struct Parser* self) {
                 return arg;
             }
             // `Data<int> { field: value }` か `func<int>(args)`
-            if (self->idx < self->tkns_len && GET_TKN_KIND(self) == TK_LAngleBracket) {
+            if (self->idx < self->tkns_len && GET_TKN_KIND(self) == TK_LAngleBracket &&
+                is_generic_ahead(self)) {
                 const NodeIdx args = parse_generic_args(self);
                 advance_tkn(self);
                 const NodeIdx ty = (NodeIdx)push_nodes(&self->nodes, GenericTy, (NodeIdx)val_idx, args);
@@ -152,7 +179,7 @@ static NodeIdx parse_expr_val(struct Parser* self) {
         // `[ptr]`
         case TK_LBracket: {
             next_tkn(self);
-            const NodeIdx ptr = parse_expr_add(self);
+            const NodeIdx ptr = parse_expr(self);
             if (ptr == UINT32_MAX) {
                 return UINT32_MAX;
             }
@@ -166,7 +193,7 @@ static NodeIdx parse_expr_val(struct Parser* self) {
         }
         case TK_LParen: {
             next_tkn(self);
-            NodeIdx expr = parse_expr_add(self);
+            NodeIdx expr = parse_expr(self);
             if (expr == UINT32_MAX) {
                 return UINT32_MAX;
             }
@@ -241,7 +268,7 @@ NodeIdx parse_call_args(struct Parser* self, const NodeIdx callee) {
             }
             advance_tkn(self);
         }
-        const NodeIdx arg = parse_expr_add(self);
+        const NodeIdx arg = parse_expr(self);
         if (arg == UINT32_MAX || push_scopes(&args, arg) < 0) {
             exit(1);
         }
