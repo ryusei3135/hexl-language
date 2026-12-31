@@ -41,6 +41,8 @@ int gen_deref_op_assign(struct IR* self, const NodeIdx ptr_idx, const NodeIdx op
 // gen_ir.c
 // inline変数の型ノード
 NodeIdx inline_var_ty(const uint32_t idx);
+// `jmp.e expr` のフラグを立てる命令と条件ジャンプを出す
+int gen_cond_jmp(struct IR* self, const NodeIdx cond_idx, const uint32_t id, const uint32_t scope);
 // 構造体に関する文なら処理して1、違えば0、エラーは負
 int gen_struct_def(struct IR* self, const NodeIdx def_var_idx, const NodeIdx value_idx);
 int gen_params(struct IR* self, const uint32_t func_idx, const NodeIdx ret_ty_idx);

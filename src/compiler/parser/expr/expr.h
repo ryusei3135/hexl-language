@@ -69,3 +69,8 @@ int is_chain_call(const struct Parser* self);
 void parse_chain(struct Parser*restrict self, struct Scopes*restrict out, const NodeIdx value_name);
 int parse_chain_member(struct Parser* self, const NodeIdx owner, const NodeIdx name);
 NodeIdx chain_arg(const NodeIdx name);
+
+// パーサーが内部で確保したメモリの解放。`del_parser`から呼ぶ
+void ret_scope_del(void);
+void jmp_list_del(void);
+void chain_del(void);

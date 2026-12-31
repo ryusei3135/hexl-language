@@ -92,7 +92,18 @@ enum NodeKind: char {
     Mod,
     // `name: asm { "..." }` の1行 left=行の文字列 (str_table)
     InlineAsm,
+    // `jmp.e a == b` の条件 left=式, right=`enum JmpCc` | JMP_AS_VALUE
+    JmpCond,
 };
+
+// 条件ジャンプの種類。順番はx64のオペコードの下位4bitで、`enum X64Cond`と同じ
+enum JmpCc {
+    CC_O, CC_NO, CC_B, CC_AE, CC_E, CC_NE, CC_BE, CC_A,
+    CC_S, CC_NS, CC_P, CC_NP, CC_L, CC_GE, CC_LE, CC_G,
+};
+// 条件が連結の`expr`引数だけのとき。比較式でも値(0か1)として扱う
+#define JMP_AS_VALUE 0x100
+#define JMP_CC_MASK 0xff
 
 struct Nodes {
     // astのノード本体

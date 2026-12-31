@@ -51,7 +51,13 @@ enum InstructionKind {
     IRK_Ge,
     IRK_Ne,
     // インラインアセンブラの1行 left=行の文字列 (str_table)
-    IRK_Asm
+    IRK_Asm,
+    // フラグを立てる。直後に`IRK_Jcc`を置く。val=計算に使う作業用の値, left, right
+    IRK_CmpFlags,
+    IRK_AddFlags,
+    IRK_MulFlags,
+    // val=`enum JmpCc`, left=ラベルのid, right=スコープ
+    IRK_Jcc
 };
 
 enum InstructionType {

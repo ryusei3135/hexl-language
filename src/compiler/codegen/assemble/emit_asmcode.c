@@ -129,7 +129,7 @@ static int is_used_after(const struct Instructions* ir, const NodeIdx val, const
     }
     // ループの前で定義した値をループの中で使うなら、後ろに戻る`jmp`まで残す
     for (NodeIdx j = idx + 1; j < ir->ir_len; j++) {
-        if (ir->kinds[j] != IRK_Jmp && ir->kinds[j] != IRK_JmpIf) {
+        if (ir->kinds[j] != IRK_Jmp && ir->kinds[j] != IRK_JmpIf && ir->kinds[j] != IRK_Jcc) {
             continue;
         }
         const NodeIdx target = jmp_target(ir, j);
@@ -170,6 +170,9 @@ static int is_used_in(const struct Instructions* ir, const NodeIdx val,
             case IRK_JmpIf:
                 if (ir->val_idx[i] == val) return 1;
                 break;
+            case IRK_CmpFlags: case IRK_AddFlags: case IRK_MulFlags:
+                if (ir->left_idx[i] == val || ir->right_idx[i] == val) return 1;
+                break;
             default:
                 break;
         }
@@ -184,12 +187,22 @@ void release_dead_reg(const struct Instructions* ir, const NodeIdx val, const No
     }
 }
 
+// `enum JmpCc`の順の条件ジャンプ
+static const char* const jcc_names[] = {
+    "jo", "jno", "jb", "jae", "je", "jne", "jbe", "ja",
+    "js", "jns", "jp", "jnp", "jl", "jge", "jle", "jg",
+};
+
 // `jmp`のアセンブリコードを出力。IRK_JmpIfは値が0のときだけ飛ぶ
 int assemble_jmp_code(const struct Instructions* ir, const NodeIdx idx) {
     const NodeIdx scope = ir->right_idx[idx];
     const NodeIdx id = ir->left_idx[idx];
     if (ir->kinds[idx] == IRK_Jmp) {
         append_buf_format("jmp .L%u_%u\n", scope, id);
+        return 0;
+    }
+    if (ir->kinds[idx] == IRK_Jcc) {
+        append_buf_format("%s .L%u_%u\n", jcc_names[ir->val_idx[idx]], scope, id);
         return 0;
     }
 
@@ -397,6 +410,52 @@ static int is_imm32(const char* src) {
     }
     const long long value = strtoll(src + 1, NULL, 10);
     return value >= INT32_MIN && value <= INT32_MAX;
+}
+
+// フラグを立てる命令を出力。作業用のレジスタに左辺を入れて計算する
+int assemble_flags_asmcode(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
+    const NodeIdx left = ir->left_idx[idx];
+    const NodeIdx right = ir->right_idx[idx];
+    const enum InstructionType ty = ir->types[idx];
+    const enum OpSize size = convert_irtype_to_opsize(ty);
+    const char suffix = convert_irtype_to_suffix(ty);
+    const char* mnemo = ir->kinds[idx] == IRK_AddFlags ? "add"
+        : ir->kinds[idx] == IRK_MulFlags ? "imul" : "cmp";
+    char* l = make_operand(ir, left, ty);
+    char* r = make_operand(ir, right, ty);
+    if (l == NULL || r == NULL) {
+        free(l);
+        free(r);
+        return -1;
+    }
+    release_dead_reg(ir, left, idx);
+    const int reg = bind_reg_to_val_idx(ir->val_idx[idx]);
+    if (reg == -1) {
+        LOG_ERR("レジスタが足りません(stackへの退避は未実装)");
+        free(l);
+        free(r);
+        return -1;
+    }
+    char dst[8];
+    snprintf(dst, sizeof(dst), "%%%s", x64_register_map[size][reg]);
+    if (strcmp(l, dst) != 0) {
+        EMIT("mov%c %s, %s", suffix, l, dst);
+    }
+    if (r[0] == '$' && !is_imm32(r)) {
+        // 32bitを超える即値は、別のレジスタに入れて使う。`pop`はフラグを変えない
+        const int tmp = reg == 0 ? 1 : 0;
+        EMIT("pushq %%%s", reg64(tmp));
+        EMIT("movq %s, %%%s", r, reg64(tmp));
+        EMIT("%sq %%%s, %s", mnemo, reg64(tmp), dst);
+        EMIT("popq %%%s", reg64(tmp));
+    } else {
+        EMIT("%s%c %s, %s", mnemo, suffix, r, dst);
+    }
+    free(l);
+    free(r);
+    release_dead_reg(ir, right, idx);
+    release_dead_reg(ir, ir->val_idx[idx], idx);
+    return 0;
 }
 
 static int assemble_store(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {

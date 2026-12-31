@@ -184,6 +184,13 @@ int convert_ssa_to_asmcode(
                 if (assemble_operator_asmcode(self, ir, i) == -1)
                     return -1;
                 break;
+            case IRK_CmpFlags:
+            case IRK_AddFlags:
+            case IRK_MulFlags:
+                if (assemble_flags_asmcode(self, ir, i) == -1)
+                    return -1;
+                break;
+            case IRK_Jcc:
             case IRK_Jmp:
             case IRK_JmpIf:
                 push_space_for_buf();

@@ -330,7 +330,7 @@ void parse_item(struct Parser*restrict self, struct Scopes*restrict stmts, const
         return;
     }
 
-    // `label: jmp` `label: jmp::cond(expr)`
+    // `label: jmp` `label: jmp.e expr`
     if (token->kind == TK_Ident && strcmp(str_table_get(token->val_idx), "jmp") == 0) {
         if (top) {
             LOG_ERR("`jmp`は関数の中でだけ使えます: %s", str_table_get(name_idx));

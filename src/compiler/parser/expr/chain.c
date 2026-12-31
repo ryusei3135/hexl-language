@@ -413,3 +413,13 @@ void parse_chain(struct Parser*restrict self, struct Scopes*restrict out, const 
     }
     ret_scope_leave(self, out, start);
 }
+
+// 連結呼び出しの定義の情報を解放する
+void chain_del(void) {
+    free(members);
+    members = NULL;
+    members_len = 0;
+    free(end_owners);
+    end_owners = NULL;
+    end_owners_len = 0;
+}

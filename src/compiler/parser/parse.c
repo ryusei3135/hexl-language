@@ -57,6 +57,9 @@ int push_label_idx(struct Parser* self, const NodeIdx label_str_idx) {
 void del_parser(struct Parser* self) {
     free(self->label_str_idx);
     self->label_str_idx = NULL;
+    ret_scope_del();
+    jmp_list_del();
+    chain_del();
     self->tkns_len = 0;
     self->idx = 0;
 }

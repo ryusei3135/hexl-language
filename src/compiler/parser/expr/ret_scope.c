@@ -166,3 +166,11 @@ int ret_to_name(struct Parser*restrict self, struct Scopes*restrict stmts,
     }
     return 1;
 }
+
+// 階層のスタックを解放する。各階層の`vars`は`ret_scope_leave`で解放済み
+void ret_scope_del(void) {
+    free(levels);
+    levels = NULL;
+    levels_len = 0;
+    levels_cap = 0;
+}

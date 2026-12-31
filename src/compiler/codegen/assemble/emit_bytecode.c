@@ -482,11 +482,47 @@ static int assemble_call(struct AsmGen*restrict self, const struct Instructions*
     return 0;
 }
 
-// IRK_Jmp, IRK_JmpIf。IRK_JmpIfは値が0のときだけ飛ぶ
+// フラグを立てる命令。`emit_asmcode.c`の`assemble_flags_asmcode`と同じ
+static int assemble_flags(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
+    const NodeIdx lv = ir->left_idx[idx];
+    const NodeIdx rv = ir->right_idx[idx];
+    const enum InstructionType ty = ir->types[idx];
+    const int size = type_size(ty);
+    struct X64Opnd left, right;
+    TRY(get_operand(ir, lv, ty, &left));
+    TRY(get_operand(ir, rv, ty, &right));
+    release_dead_reg(ir, lv, idx);
+    const int reg = alloc_reg(ir->val_idx[idx]);
+    TRY(reg);
+    const struct X64Opnd dst = x64_reg(reg, size);
+    if (!(left.kind == XO_Reg && left.reg == reg && left.size == size)) {
+        TRY(x64_mov(self, size, left, dst));
+    }
+    const enum X64Alu op = ir->kinds[idx] == IRK_AddFlags ? XA_Add
+        : ir->kinds[idx] == IRK_MulFlags ? XA_Imul : XA_Cmp;
+    if (right.kind == XO_Imm && (right.imm < INT32_MIN || right.imm > INT32_MAX)) {
+        const int tmp = reg == RAX ? RCX : RAX;
+        TRY(x64_push(self, reg64(tmp)));
+        TRY(x64_mov(self, 8, right, reg64(tmp)));
+        TRY(x64_alu(self, op, 8, reg64(tmp), dst));
+        TRY(x64_pop(self, tmp));
+    } else {
+        TRY(x64_alu(self, op, size, right, dst));
+    }
+    release_dead_reg(ir, rv, idx);
+    release_dead_reg(ir, ir->val_idx[idx], idx);
+    return 0;
+}
+
+// IRK_Jmp, IRK_JmpIf, IRK_Jcc。IRK_JmpIfは値が0のときだけ飛ぶ
 static int assemble_jmp(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
     struct Fixup fixup = {.kind = FX_Jmp, .scope = ir->right_idx[idx], .id = ir->left_idx[idx]};
     if (ir->kinds[idx] == IRK_Jmp) {
         TRY(x64_jmp(self, &fixup.pos));
+        return push_fixup(self, fixup);
+    }
+    if (ir->kinds[idx] == IRK_Jcc) {
+        TRY(x64_jcc(self, (enum X64Cond)ir->val_idx[idx], &fixup.pos));
         return push_fixup(self, fixup);
     }
 
@@ -592,6 +628,11 @@ int assemble_bytecode(struct AsmGen*restrict self, const struct Instructions*res
         case IRK_Ge:
         case IRK_Ne:
             return assemble_operator_bytecode(self, ir, idx);
+        case IRK_CmpFlags:
+        case IRK_AddFlags:
+        case IRK_MulFlags:
+            return assemble_flags(self, ir, idx);
+        case IRK_Jcc:
         case IRK_Jmp:
         case IRK_JmpIf:
             return assemble_jmp(self, ir, idx);

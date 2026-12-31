@@ -52,6 +52,7 @@ static const char* node_kind_name(enum NodeKind kind) {
         case OpAssign: return "op assign";
         case DerefOpAssign: return "deref op assign";
         case InlineAsm: return "inline asm";
+        case JmpCond: return "jmp cond";
         default: return "Unknown";
     }
 }
@@ -87,6 +88,10 @@ static const char* instruction_kind_name(enum InstructionKind kind) {
         case IRK_Ge: return "ge";
         case IRK_Ne: return "ne";
         case IRK_Asm: return "asm";
+        case IRK_CmpFlags: return "cmp.flags";
+        case IRK_AddFlags: return "add.flags";
+        case IRK_MulFlags: return "mul.flags";
+        case IRK_Jcc: return "jcc";
         case IRK_Mod: return "mod";
         default: return "unknown";
     }
@@ -208,6 +213,14 @@ void print_ir(const struct Instructions* instructions) {
             case IRK_Mod:
                 printf("IR[%u] v%u = %s.%s v%u, v%u\n",
                     i, value, kind, type, left, right);
+                break;
+            case IRK_CmpFlags:
+            case IRK_AddFlags:
+            case IRK_MulFlags:
+                printf("IR[%u] %s.%s v%u, v%u\n", i, kind, type, left, right);
+                break;
+            case IRK_Jcc:
+                printf("IR[%u] %s cc=%u label=%u.%u\n", i, kind, value, right, left);
                 break;
             case IRK_Asm:
                 printf("IR[%u] asm \"%s\"\n", i, str_table_get(left));

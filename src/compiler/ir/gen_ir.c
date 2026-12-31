@@ -56,7 +56,7 @@ static int gen_label(struct IR* self, const NodeIdx node_idx) {
     return 0;
 }
 
-// `label: jmp`。条件があれば値が0のときだけ飛ぶ
+// `label: jmp` `label: jmp.e expr`
 static int gen_jmp(struct IR* self, const NodeIdx node_idx) {
     if (inline_ctx != NULL) {
         // inline展開は`ret`で生成を打ち切るので、飛び越える流れを作れない
@@ -65,21 +65,10 @@ static int gen_jmp(struct IR* self, const NodeIdx node_idx) {
     }
     const NodeIdx cond = self->nodes->left[node_idx];
     const NodeIdx id = self->nodes->right[node_idx];
-    enum InstructionKind kind = IRK_Jmp;
-    NodeIdx value = UINT32_MAX;
     if (cond != UINT32_MAX) {
-        const int name = push_str_table("int", 3);
-        if (name < 0) {
-            return ErrMemAllocFailed;
-        }
-        const int int_ty = push_nodes(self->nodes, TyName, (NodeIdx)name, UINT32_MAX);
-        if (int_ty < 0) {
-            return ErrMemAllocFailed;
-        }
-        TRY_GEN_EXPR(gen_expr(self, (NodeIdx)int_ty, cond, &value));
-        kind = IRK_JmpIf;
+        return gen_cond_jmp(self, cond, id, label_scope);
     }
-    if (push_ssa_ir(&self->ssa, kind, IRT_I32, value, id, label_scope) < 0) {
+    if (push_ssa_ir(&self->ssa, IRK_Jmp, IRT_I32, UINT32_MAX, id, label_scope) < 0) {
         LOG_ERR("IR命令の追加に失敗しました");
         return -1;
     }
@@ -111,6 +100,8 @@ static int uses_value(const struct Instructions* ir, const uint32_t i, const Nod
             return ir->right_idx[i] == val;
         case IRK_JmpIf:
             return ir->val_idx[i] == val;
+        case IRK_CmpFlags: case IRK_AddFlags: case IRK_MulFlags:
+            return ir->left_idx[i] == val || ir->right_idx[i] == val;
         case IRK_StorePtr:
             return ir->val_idx[i] == val || ir->right_idx[i] == val;
         default:
@@ -131,7 +122,7 @@ static uint32_t object_base(const struct Instructions* ir, const uint32_t i) {
 static int check_jmps(const struct IR* self, const uint32_t start) {
     const struct Instructions* ir = &self->ssa;
     for (uint32_t j = start; j < ir->ir_len; j++) {
-        if (ir->kinds[j] != IRK_Jmp && ir->kinds[j] != IRK_JmpIf) {
+        if (ir->kinds[j] != IRK_Jmp && ir->kinds[j] != IRK_JmpIf && ir->kinds[j] != IRK_Jcc) {
             continue;
         }
         uint32_t target = start;

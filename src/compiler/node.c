@@ -129,6 +129,7 @@ int push_nodes(struct Nodes* n, const enum NodeKind k, NodeIdx l, NodeIdx r) {
 void del_func_nodes(struct FuncNodes* self) {
     free(self->func_name_idx);
     free(self->param_idx);
+    free(self->ret_ty_idx);
     free(self->body_start);
     free(self->generics);
 }
@@ -235,7 +236,7 @@ const char* get_node_kind_txt(const enum NodeKind kind) {
         [Not] = "!", [LogAnd] = "&&", [LogOr] = "||",
         [Ne] = "!=", [Mod] = "%",
         [OpAssign] = "op assign", [DerefOpAssign] = "deref op assign",
-        [InlineAsm] = "inline asm",
+        [InlineAsm] = "inline asm", [JmpCond] = "jmp cond",
     };
     const size_t i = (size_t)(unsigned char)kind;
 
