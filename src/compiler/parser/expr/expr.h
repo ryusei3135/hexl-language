@@ -50,11 +50,12 @@ int ret_to_name(struct Parser*restrict self, struct Scopes*restrict stmts,
 // トークンを進めずに無条件の`jmp`を作る
 NodeIdx add_jmp(struct Parser* self, const NodeIdx label_name_idx);
 NodeIdx make_label_node(struct Parser* self, const NodeIdx def_name_idx);
+NodeIdx make_scope_label_candidate(struct Parser* self, const NodeIdx name_idx);
 // 今の関数のラベルのidを返す。なければ -1
 int get_label_id(const struct Parser* self, const NodeIdx name_idx);
 NodeIdx make_jmp_node(struct Parser* self, const NodeIdx label_name_idx);
 // 今の関数の`jmp`にラベルのidを入れる
-void resolve_jmps(struct Parser* self);
+void resolve_jmps(struct Parser* self, const struct Scopes* stmts);
 void clear_jmps(void);
 int pending_jmp_len(void);
 NodeIdx add_label(struct Parser* self, const NodeIdx def_name_idx);

@@ -429,6 +429,8 @@ int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const NodeIdx 
                     return -1;
                 }
                 break;
+            case ScopeLabel:
+                break;
             case Jmp:
                 if (gen_jmp(self, stmt_idx) < 0) {
                     return -1;

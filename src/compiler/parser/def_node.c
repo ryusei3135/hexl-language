@@ -329,7 +329,7 @@ static void parse_struct(struct Parser* self, const NodeIdx struct_name) {
         advance_tkn(self);
         expect_kind(self, TK_Colon);
 
-        // 連結して呼ぶメンバーと`end: label`
+        // 連結して呼ぶメンバーと`end: {}`
         if (parse_chain_member(self, struct_name, name)) {
             continue;
         }

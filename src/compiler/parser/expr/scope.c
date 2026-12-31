@@ -457,6 +457,13 @@ void parse_scope_ty(struct Parser*restrict self, const NodeIdx name_idx, struct 
         }
         define_ty(self, name_idx, &body, (NodeIdx)push_nodes(&self->nodes, NullParam, 0, 0));
     } else if (parent != NULL) {
+        const NodeIdx label = make_scope_label_candidate(self, name_idx);
+        if (push_scopes(&body, label) < 0) {
+            exit(1);
+        }
+        memmove(body.idxs + 1, body.idxs,
+            sizeof(*body.idxs) * (size_t)(body.len - 1));
+        body.idxs[0] = label;
         for (int i = 0; i < body.len; i++) {
             append(parent, body.idxs[i]);
         }
@@ -568,7 +575,7 @@ int parse_param_body(struct Parser* self, const NodeIdx name_idx, const NodeIdx 
     parse_block(self, &stmts, 0, UINT32_MAX);
     ret_scope_leave(self, &stmts, 0);
     if (!has_hole(self, &stmts)) {
-        resolve_jmps(self);
+        resolve_jmps(self, &stmts);
     }
     self->label_len = 0;
 
@@ -603,7 +610,7 @@ int parse_scope_expr(struct Parser* self, const NodeIdx param_idx) {
     enter_func(self, param_idx);
     parse_block(self, &stmts, 0, UINT32_MAX);
     ret_scope_leave(self, &stmts, 0);
-    resolve_jmps(self);
+    resolve_jmps(self, &stmts);
     self->label_len = 0;
     if (has_hole(self, &stmts)) {
         LOG_ERR("戻り値の型がある関数には`(expr:expr)*`を書けません");

@@ -24,6 +24,10 @@ NodeIdx make_label_node(struct Parser* self, const NodeIdx def_name_idx) {
     return add_label(self, def_name_idx);
 }
 
+NodeIdx make_scope_label_candidate(struct Parser* self, const NodeIdx name_idx) {
+    return (NodeIdx)push_nodes(&self->nodes, ScopeLabel, name_idx, UINT32_MAX);
+}
+
 // トークンを進めずにラベルを登録してノードを作る
 NodeIdx add_label(struct Parser* self, const NodeIdx def_name_idx) {
     if (get_label_id(self, def_name_idx) >= 0) {
@@ -55,9 +59,75 @@ void clear_jmps(void) {
     jmps_len = 0;
 }
 
-void resolve_jmps(struct Parser* self) {
+static void find_scope_label_in_node(const struct Parser* self, const NodeIdx node,
+    const NodeIdx name, NodeIdx* found, int* count);
+
+static void find_scope_label_in_scope(const struct Parser* self, const NodeIdx scope_node,
+    const NodeIdx name, NodeIdx* found, int* count) {
+    if (scope_node >= (NodeIdx)self->nodes.node_len ||
+        self->nodes.kind[scope_node] != ScopeNode) {
+        return;
+    }
+    const NodeIdx start = self->nodes.left[scope_node];
+    const NodeIdx len = self->nodes.right[scope_node];
+    if (start > (NodeIdx)self->scopes.len || len > (NodeIdx)self->scopes.len - start) {
+        return;
+    }
+    for (NodeIdx i = start; i < start + len; i++) {
+        find_scope_label_in_node(self, self->scopes.idxs[i], name, found, count);
+    }
+}
+
+static void find_scope_label_in_node(const struct Parser* self, const NodeIdx node,
+    const NodeIdx name, NodeIdx* found, int* count) {
+    if (node >= (NodeIdx)self->nodes.node_len) {
+        return;
+    }
+    switch (self->nodes.kind[node]) {
+        case ScopeLabel:
+            if (strcmp(str_table_get(self->nodes.left[node]), str_table_get(name)) == 0) {
+                *found = node;
+                (*count)++;
+            }
+            break;
+        case ScopeNode:
+            find_scope_label_in_scope(self, node, name, found, count);
+            break;
+        case ParamBranch:
+            find_scope_label_in_scope(self, self->nodes.left[node], name, found, count);
+            find_scope_label_in_scope(self, self->nodes.right[node], name, found, count);
+            break;
+        default:
+            break;
+    }
+}
+
+void resolve_jmps(struct Parser* self, const struct Scopes* stmts) {
     for (int i = 0; i < jmps_len; i++) {
-        const int id = get_label_id(self, jmps[i].name);
+        int id = get_label_id(self, jmps[i].name);
+        NodeIdx candidate = UINT32_MAX;
+        int candidates = 0;
+        for (int j = 0; j < stmts->len; j++) {
+            find_scope_label_in_node(self, stmts->idxs[j], jmps[i].name,
+                &candidate, &candidates);
+        }
+        if (candidates > 1 || (candidates == 1 && id >= 0)) {
+            LOG_ERR("jmp先のラベルまたはスコープ名が重複しています: %s",
+                str_table_get(jmps[i].name));
+            exit(1);
+        }
+        if (candidates == 1) {
+            const NodeIdx label_ty =
+                (NodeIdx)push_nodes(&self->nodes, LabelTy, UINT32_MAX, UINT32_MAX);
+            self->nodes.kind[candidate] = Label;
+            self->nodes.left[candidate] = label_ty;
+            self->nodes.right[candidate] = self->label_id;
+            if (push_label_idx(self, jmps[i].name) == ErrMemAllocFailed) {
+                LOG_ERR("ラベルの追加に失敗しました");
+                exit(1);
+            }
+            id = (int)self->label_id++;
+        }
         if (id < 0) {
             LOG_ERR("この関数にラベルがありません: %s", str_table_get(jmps[i].name));
             exit(1);

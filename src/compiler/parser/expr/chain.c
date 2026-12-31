@@ -29,7 +29,7 @@ struct ChainMember {
 static struct ChainMember* members = NULL;
 static int members_len = 0;
 
-// `end: label` を持つ構造体の名前
+// `end: {}` を持つ構造体の名前
 static NodeIdx* end_owners = NULL;
 static int end_owners_len = 0;
 
@@ -133,11 +133,12 @@ static void skip_body(struct Parser* self) {
     } while (depth > 0);
 }
 
-// structの中の`name:`の後ろ。連結のメンバーか`end: label`なら読んで1を返す
+// structの中の`name:`の後ろ。連結のメンバーか`end: {}`なら読んで1を返す
 int parse_chain_member(struct Parser* self, const NodeIdx owner, const NodeIdx name) {
-    if (is_word(tkn_at(self, 0), "label")) {
+    const int end_scope = kind_at(self, 0, TK_LBrace) && kind_at(self, 1, TK_RBrace);
+    if (is_word(tkn_at(self, 0), "label") || end_scope) {
         if (strcmp(str_table_get(name), "end") != 0) {
-            FAIL("structの中に書けるラベルは`end`だけです: %s", str_table_get(name));
+            FAIL("structの中に書けるラベルスコープは`end`だけです: %s", str_table_get(name));
         }
         NodeIdx* tmp = realloc(end_owners, sizeof(*tmp) * (size_t)(end_owners_len + 1));
         if (tmp == NULL) {
@@ -146,6 +147,9 @@ int parse_chain_member(struct Parser* self, const NodeIdx owner, const NodeIdx n
         end_owners = tmp;
         end_owners[end_owners_len++] = owner;
         advance_tkn(self);
+        if (end_scope) {
+            expect(self, TK_RBrace);
+        }
         return 1;
     }
 
@@ -314,19 +318,28 @@ static void expand(struct Parser*restrict self, const struct ChainMember*restric
             kind_at(self, 1, TK_ColonColon) && is_word(tkn_at(self, 2), "end") &&
             kind_at(self, 3, TK_Colon) && is_word(tkn_at(self, 4), "jmp")) {
             if (!has_end_label(m->owner)) {
-                FAIL("`end: label`がありません: %s", str_table_get(m->owner));
+                FAIL("`end: {}`がありません: %s", str_table_get(m->owner));
             }
             self->idx += 4;
             append_node(out, make_jmp_node(self, end_name(m->owner, chain_serial)));
             continue;
         }
-        // `name: label` `name: jmp` は展開ごとの名前にする
+        // ラベルとjmpの名前は展開ごとの名前にする
         if (t->kind == TK_Ident && kind_at(self, 1, TK_Colon) &&
-            (is_word(tkn_at(self, 2), "label") || is_word(tkn_at(self, 2), "jmp"))) {
+            (is_word(tkn_at(self, 2), "label") || is_word(tkn_at(self, 2), "jmp") ||
+             (kind_at(self, 2, TK_LBrace) && kind_at(self, 3, TK_RBrace)))) {
             const NodeIdx name = local_name(str_table_get((NodeIdx)t->val_idx), e.serial);
             const int is_label = is_word(tkn_at(self, 2), "label");
             self->idx += 2;
-            append_node(out, is_label ? make_label_node(self, name) : make_jmp_node(self, name));
+            if (is_label) {
+                append_node(out, make_label_node(self, name));
+            } else if (is_word(current_tkn(self), "jmp")) {
+                append_node(out, make_jmp_node(self, name));
+            } else {
+                expect(self, TK_LBrace);
+                expect(self, TK_RBrace);
+                append_node(out, make_scope_label_candidate(self, name));
+            }
             continue;
         }
         parse_item(self, out, 0, UINT32_MAX);
@@ -380,7 +393,7 @@ void parse_chain(struct Parser*restrict self, struct Scopes*restrict out, const 
             break;
         }
         // `S|S::end`で次のメンバーを呼ばなければ、`S::end`としてここで終える
-        // 後ろの`S::end: label`の展開はループの外で行う
+        // 後ろの`S::end: {}`の展開はループの外で行う
         if (!kind_at(self, 0, TK_Colon)) {
             break;
         }

@@ -30,6 +30,7 @@ static const char* node_kind_name(enum NodeKind kind) {
         case Generic: return "generic";
         case Label: return "label";
         case Jmp: return "jmp";
+        case ScopeLabel: return "scope label";
         case GenericTy: return "GenericTy";
         case InferTy: return "InferTy";
         case Assign: return "assign";

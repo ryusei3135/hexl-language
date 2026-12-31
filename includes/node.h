@@ -43,6 +43,8 @@ enum NodeKind: char {
     OwnerTy,
     Label,
     Jmp,
+    // 名前付きスコープがjmp先として使われるまでの仮ノード
+    ScopeLabel,
     Assign,
     // `obj:name` left=objの名前, right=nameの名前 (str_table)
     FieldGet,
