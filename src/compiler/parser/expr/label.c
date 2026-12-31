@@ -79,6 +79,12 @@ static void expect_jmp_tkn(struct Parser* self, const enum TknKind kind) {
 
 // `label: jmp` か `label: jmp::cond(expr)` (current_tknは`jmp`)
 // Jmpノードは left=条件の式(無条件ならUINT32_MAX), right=ラベルのid
+static NodeIdx push_jmp(struct Parser* self, const NodeIdx cond, const NodeIdx label_name_idx);
+
+NodeIdx add_jmp(struct Parser* self, const NodeIdx label_name_idx) {
+    return push_jmp(self, UINT32_MAX, label_name_idx);
+}
+
 NodeIdx make_jmp_node(struct Parser* self, const NodeIdx label_name_idx) {
     advance_tkn(self);
     NodeIdx cond = UINT32_MAX;
@@ -98,6 +104,10 @@ NodeIdx make_jmp_node(struct Parser* self, const NodeIdx label_name_idx) {
         }
         expect_jmp_tkn(self, TK_RParen);
     }
+    return push_jmp(self, cond, label_name_idx);
+}
+
+static NodeIdx push_jmp(struct Parser* self, const NodeIdx cond, const NodeIdx label_name_idx) {
     const NodeIdx node = (NodeIdx)push_nodes(&self->nodes, Jmp, cond, UINT32_MAX);
 
     if (jmps_len >= jmps_cap) {

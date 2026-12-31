@@ -92,6 +92,10 @@ static void append_def(struct Parser*restrict self, struct Scopes*restrict stmts
     const int def_idx = push_nodes(&self->nodes, DefVar, name_idx, ty_idx);
     // 変数の型と名前のセットと、値のidxがセットになったノード
     append(stmts, (NodeIdx)push_nodes(&self->nodes, DefAllVar, def_idx, val_idx));
+    // `ret`の名前は変数として数えない(`_: ret 1`を何度も書ける)
+    if (self->nodes.kind[ty_idx] != RetTy) {
+        ret_scope_declare(name_idx);
+    }
 }
 
 // `{}`の中の1項目を読んで`stmts`に追加する
@@ -127,7 +131,7 @@ void parse_item(struct Parser*restrict self, struct Scopes*restrict stmts, const
 
     // `S::if(..) {..}: else {..}`
     if (!top && is_chain_call(self)) {
-        parse_chain(self, stmts);
+        parse_chain(self, stmts, UINT32_MAX);
         return;
     }
 
@@ -183,9 +187,9 @@ void parse_item(struct Parser*restrict self, struct Scopes*restrict stmts, const
     token = current_tkn(self);
     TryNullExit(token);
 
-    // `val: S::if(..) {..}: else {..}` 値を返す書き方はまだないので、名前は使わない
+    // `val: S::if(..) {..}: else {..}` 中の`val: ret value`で`val`に値を入れる
     if (!top && is_chain_call(self)) {
-        parse_chain(self, stmts);
+        parse_chain(self, stmts, name_idx);
         return;
     }
 
@@ -259,6 +263,11 @@ void parse_item(struct Parser*restrict self, struct Scopes*restrict stmts, const
             advance_tkn(self);
         }
         val_idx = parse_expr_add(self);
+    }
+    // `name: ret value` の`name`が変数かブロックなら、そこに代入して抜ける
+    if (!top && self->nodes.kind[ty_idx] == RetTy &&
+        ret_to_name(self, stmts, name_idx, val_idx)) {
+        return;
     }
     append_def(self, stmts, name_idx, ty_idx, val_idx);
 }
@@ -338,6 +347,20 @@ static void collect_params(const struct Nodes*restrict n, const NodeIdx idx, str
     }
 }
 
+// 関数の一番外側の階層を作り、引数を変数として登録する
+static void enter_func(struct Parser* self, const NodeIdx param_idx) {
+    struct Scopes params;
+    if (init_scopes(&params) == -1) {
+        exit(1);
+    }
+    collect_params(&self->nodes, param_idx, &params);
+    ret_scope_enter(UINT32_MAX, 1);
+    for (int i = 0; i < params.len; i++) {
+        ret_scope_declare(self->nodes.left[params.idxs[i]]);
+    }
+    del_scopes(&params);
+}
+
 // `(expr:expr)*`を持つ本体を型として記録する
 static void define_ty(struct Parser*restrict self, const NodeIdx name_idx, const struct Scopes*restrict body, const NodeIdx param_idx) {
     const int scope_node = push_scope_node(self, body);
@@ -381,7 +404,9 @@ void define_block_ty(struct Parser* self, const NodeIdx name_idx,
     }
     const int labels = (int)self->label_id;
     clear_jmps();
+    enter_func(self, param_idx);
     parse_block(self, &stmts, 0, block_param);
+    ret_scope_leave(self, &stmts, 0);
     reject_labels(self, labels, name_idx);
     if (has_hole(self, &stmts)) {
         LOG_ERR("`{(expr:expr)*}`の修飾がある型の本体には`(expr:expr)*`を書けません: %s",
@@ -412,9 +437,16 @@ void parse_scope_ty(struct Parser*restrict self, const NodeIdx name_idx, struct 
     const uint32_t funcs_len = self->func_nodes.node_len;
     const int labels = (int)self->label_id;
     const int jmp_count = pending_jmp_len();
+    ret_scope_enter(name_idx, 0);
     parse_block(self, &body, top, UINT32_MAX);
+    const int is_ty = has_hole(self, &body);
+    // 型の本体は呼び出し位置に展開するので、定義した場所の名前は指せない
+    if (ret_scope_leave(self, &body, 0) && is_ty) {
+        LOG_ERR("型の定義の中の`ret`は、外の名前を指せません: %s", str_table_get(name_idx));
+        exit(1);
+    }
 
-    if (has_hole(self, &body)) {
+    if (is_ty) {
         if (self->func_nodes.node_len != funcs_len) {
             LOG_ERR("`(expr:expr)*`を持つ型の中には関数を書けません: %s", str_table_get(name_idx));
             exit(1);
@@ -472,6 +504,10 @@ static void parse_call(struct Parser*restrict self, const NodeIdx name_idx, stru
     // 引数が多い場合はここでエラーになる
     expect_tkn(self, TK_RParen);
 
+    ret_scope_enter(UINT32_MAX, 0);
+    for (int i = 0; i < params.len; i++) {
+        ret_scope_declare(self->nodes.left[params.idxs[i]]);
+    }
     parse_block(self, &block, 0, UINT32_MAX);
     if (has_hole(self, &block)) {
         LOG_ERR("呼び出しの`{}`には`(expr:expr)*`を書けません: %s", name);
@@ -501,6 +537,17 @@ static void parse_call(struct Parser*restrict self, const NodeIdx name_idx, stru
     const int args_node = push_scope_node(self, &args);
     const int expanded_node = push_scope_node(self, &expanded);
     append(stmts, (NodeIdx)push_nodes(&self->nodes, ParamBranch, args_node, expanded_node));
+    ret_scope_leave(self, stmts, stmts->len);
+    // 型の本体で定義した変数も呼び出しの後で見える
+    for (int i = 0; i < expanded.len; i++) {
+        const NodeIdx stmt = expanded.idxs[i];
+        if (self->nodes.kind[stmt] == DefAllVar) {
+            const NodeIdx def = self->nodes.left[stmt];
+            if (self->nodes.kind[self->nodes.right[def]] != RetTy) {
+                ret_scope_declare(self->nodes.left[def]);
+            }
+        }
+    }
     del_scopes(&params);
     del_scopes(&args);
     del_scopes(&block);
@@ -517,7 +564,9 @@ int parse_param_body(struct Parser* self, const NodeIdx name_idx, const NodeIdx 
     const int labels = (int)self->label_id;
     self->label_len = 0;
     clear_jmps();
+    enter_func(self, param_idx);
     parse_block(self, &stmts, 0, UINT32_MAX);
+    ret_scope_leave(self, &stmts, 0);
     if (!has_hole(self, &stmts)) {
         resolve_jmps(self);
     }
@@ -536,7 +585,7 @@ int parse_param_body(struct Parser* self, const NodeIdx name_idx, const NodeIdx 
 }
 
 // 戻り値の型がある関数の本体
-int parse_scope_expr(struct Parser* self) {
+int parse_scope_expr(struct Parser* self, const NodeIdx param_idx) {
     const struct Tkn* token = current_tkn(self);
     if (token == NULL || token->kind != TK_LBrace) {
         LOG_ERR("{がない");
@@ -551,7 +600,9 @@ int parse_scope_expr(struct Parser* self) {
     // ラベルはこの関数の中だけで有効
     self->label_len = 0;
     clear_jmps();
+    enter_func(self, param_idx);
     parse_block(self, &stmts, 0, UINT32_MAX);
+    ret_scope_leave(self, &stmts, 0);
     resolve_jmps(self);
     self->label_len = 0;
     if (has_hole(self, &stmts)) {

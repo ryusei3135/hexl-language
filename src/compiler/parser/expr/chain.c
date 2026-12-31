@@ -337,11 +337,14 @@ static void expand(struct Parser*restrict self, const struct ChainMember*restric
 
 // `S::if(..) {..}: elif(..) {..}: else {..}` (current_tknは構造体の名前`S`)
 // 2つ目以降は同じ構造体のメンバーなので`S::`を付けない
-void parse_chain(struct Parser*restrict self, struct Scopes*restrict out) {
+void parse_chain(struct Parser*restrict self, struct Scopes*restrict out, const NodeIdx value_name) {
     const int chain_serial = serial_count++;
     const NodeIdx owner = expect_name(self);
     expect(self, TK_ColonColon);
     const struct ChainMember* m = find_member(expect_name(self), &owner);
+    // 連結の全体で1つの階層。`val: S::if..`の`val`はこの階層の名前
+    const int start = out->len;
+    ret_scope_enter(value_name, 0);
 
     for (;;) {
         NodeIdx args[MAX_CHAIN_PARAMS];
@@ -364,7 +367,9 @@ void parse_chain(struct Parser*restrict self, struct Scopes*restrict out) {
             exit(1);
         }
         if (m->takes_block) {
+            ret_scope_enter(UINT32_MAX, 0);
             parse_block(self, &block, 0, UINT32_MAX);
+            ret_scope_leave(self, &block, 0);
         }
         // 展開はメンバーの表を増やさないので、`m`はそのまま使える
         const int is_end = m->is_end;
@@ -393,4 +398,5 @@ void parse_chain(struct Parser*restrict self, struct Scopes*restrict out) {
     if (has_end_label(owner)) {
         append_node(out, add_label(self, end_name(owner, chain_serial)));
     }
+    ret_scope_leave(self, out, start);
 }

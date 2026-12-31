@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     viewBox="0 0 1024 1024">
+
+  <!-- Frame: unchanged -->
+  <path fill="#000" fill-rule="evenodd"
+    d="M512 139 L833 325 L833 699 L512 885 L191 699 L191 325 Z
+       M512 230 L754 371 L754 653 L512 794 L270 653 L270 371 Z"/>
+
+  <!-- H: unchanged -->
+  <path fill="#000"
+    d="M372 391 H427 V501 H533 V391
+       H589 V670 H533 V549 H427
+       V670 H372 Z"/>
+
+  <!-- Four smaller hexagons -->
+  <g fill="#000">
+    <path d="M671 368 L709 390 L709 434
+             L671 456 L633 434 L633 390 Z"/>
+    <path d="M671 584 L709 606 L709 650
+             L671 672 L633 650 L633 606 Z"/>
+
+    <path d="M887 368 L925 390 L925 434
+             L887 456 L849 434 L849 390 Z"/>
+    <path d="M887 584 L925 606 L925 650
+             L887 672 L849 650 L849 606 Z"/>
+  </g>
+
+</svg>

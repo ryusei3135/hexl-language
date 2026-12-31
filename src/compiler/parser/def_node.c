@@ -180,7 +180,7 @@ static inline void assemble_func_node(
             return;
         }
     } else {
-        body = parse_scope_expr(self);
+        body = parse_scope_expr(self, param_idx);
     }
     // 関数のノードを作成
     push_func_nodes(&self->func_nodes, def_name_idx, param_idx, body, full_ty_idx);
@@ -359,7 +359,7 @@ static void parse_struct(struct Parser* self, const NodeIdx struct_name) {
         const NodeIdx params = GET_TKN_KIND(self) == TK_LParen
             ? parse_method_params(self) : make_null_param_node(self);
         ty = parse_modifiers(self, ty);
-        const int body = parse_scope_expr(self);
+        const int body = parse_scope_expr(self, params);
         push_func_nodes(&self->func_nodes, (NodeIdx)func_name, params, (NodeIdx)body, ty);
     }
     
@@ -412,7 +412,7 @@ void parse_generic_def(struct Parser* self, const NodeIdx name_idx) {
     if (current_tkn(self) != NULL && GET_TKN_KIND(self) == TK_Colon) {
         advance_tkn(self);
     }
-    const int body = parse_scope_expr(self);
+    const int body = parse_scope_expr(self, params);
     if (body < 0) {
         exit(1);
     }

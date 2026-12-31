@@ -373,6 +373,25 @@ static int gen_call(struct IR* self, const NodeIdx call_idx, const NodeIdx ret_t
     return 0;
 }
 
+// 戻り値の型が整数ならその型、それ以外は`int`
+static NodeIdx block_var_ty(struct IR* self, NodeIdx ty_idx) {
+    if (self->nodes->kind[ty_idx] == MemStack) {
+        ty_idx = self->nodes->left[ty_idx];
+    }
+    ty_idx = subst_ty(self, ty_idx);
+    if (self->nodes->kind[ty_idx] == TyName) {
+        const char* name = str_table_get(self->nodes->left[ty_idx]);
+        if (strcmp(name, "char") == 0 || strcmp(name, "int") == 0 || strcmp(name, "i64") == 0) {
+            return ty_idx;
+        }
+    }
+    const int int_name = push_str_table("int", 3);
+    if (int_name < 0) {
+        return UINT32_MAX;
+    }
+    return (NodeIdx)push_nodes(self->nodes, TyName, (NodeIdx)int_name, UINT32_MAX);
+}
+
 // `ret_ty_idx`はこのスコープを持つ関数の戻り値の型
 int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const NodeIdx ret_ty_idx) {
     const struct Nodes* nodes = self->nodes;
@@ -431,6 +450,13 @@ int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const NodeIdx 
 
                     NodeIdx inner_ty;
                     if (is_mut_ty(nodes, ty_idx, &inner_ty)) {
+                        // `ret`で代入されるブロックの名前は、戻り値の型の変数
+                        if (nodes->kind[inner_ty] == RetTy) {
+                            inner_ty = block_var_ty(self, ret_ty_idx);
+                            if (inner_ty == UINT32_MAX) {
+                                return ErrMemAllocFailed;
+                            }
+                        }
                         const int r = gen_mut_def(self, nodes->left[def_var_idx],
                             inner_ty, nodes->right[stmt_idx]);
                         if (r < 0) {

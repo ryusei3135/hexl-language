@@ -20,7 +20,7 @@ NodeIdx parse_member(struct Parser* self, const NodeIdx obj_idx, const enum Node
 // scope.c
 NodeIdx parse_struct_lit(struct Parser* self, const NodeIdx ty_idx);
 int push_scope_node(struct Parser*restrict self, const struct Scopes*restrict list);
-int parse_scope_expr(struct Parser* self);
+int parse_scope_expr(struct Parser* self, const NodeIdx param_idx);
 void parse_scope_ty(struct Parser*restrict self, const NodeIdx name_idx, struct Scopes*restrict parent, const int top);
 
 int parse_param_body(struct Parser* self, const NodeIdx name_idx, const NodeIdx param_idx);
@@ -39,7 +39,16 @@ void make_param_node(struct Parser* self, const NodeIdx def_name_idx, const Node
     } while (0)
 
 
+// ret_scope.c
+void ret_scope_enter(const NodeIdx block_name, const int is_func);
+void ret_scope_declare(const NodeIdx name);
+int ret_scope_leave(struct Parser*restrict self, struct Scopes*restrict list, const int start);
+int ret_to_name(struct Parser*restrict self, struct Scopes*restrict stmts,
+    const NodeIdx name, const NodeIdx value);
+
 // label.c
+// トークンを進めずに無条件の`jmp`を作る
+NodeIdx add_jmp(struct Parser* self, const NodeIdx label_name_idx);
 NodeIdx make_label_node(struct Parser* self, const NodeIdx def_name_idx);
 // 今の関数のラベルのidを返す。なければ -1
 int get_label_id(const struct Parser* self, const NodeIdx name_idx);
@@ -56,6 +65,6 @@ void parse_block(struct Parser*restrict self, struct Scopes*restrict stmts, cons
 
 // chain.c
 int is_chain_call(const struct Parser* self);
-void parse_chain(struct Parser*restrict self, struct Scopes*restrict out);
+void parse_chain(struct Parser*restrict self, struct Scopes*restrict out, const NodeIdx value_name);
 int parse_chain_member(struct Parser* self, const NodeIdx owner, const NodeIdx name);
 NodeIdx chain_arg(const NodeIdx name);
