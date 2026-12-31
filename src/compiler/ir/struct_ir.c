@@ -287,16 +287,13 @@ static struct Callee find_callee(struct IR* self, const NodeIdx call_idx, const 
         read_signature(self, &c, (uint32_t)self->instances[instance].func_idx, instance);
         return c;
     }
-    // `func()` はinline関数だけ
+    // `func()`
     if (n->kind[member] == Var) {
         const char* func = str_table_get(n->left[member]);
         for (uint32_t i = 0; i < self->func_nodes->node_len; i++) {
             if (self->func_nodes->generics[i] != UINT32_MAX ||
                 strcmp(str_table_get(self->func_nodes->func_name_idx[i]), func) != 0) {
                 continue;
-            }
-            if (!is_inline_ty(n, self->func_nodes->ret_ty_idx[i], NULL)) {
-                FAIL("`%s()`の形で呼べるのは`inline`関数だけです", func);
             }
             struct Callee c = {0};
             c.name_idx = self->func_nodes->func_name_idx[i];
@@ -438,13 +435,17 @@ static NodeIdx gen_inline_call(struct IR*restrict self, const struct Callee*rest
     return ctx.result;
 }
 
+static NodeIdx number(struct IR* self, const enum InstructionType ty, const char* text);
+
 // `dest`は構造体を返すときの書き込み先。戻り値がスカラーならその値を返す
 static NodeIdx gen_call_ir(struct IR*restrict self, const NodeIdx call_idx, const struct Callee*restrict c, const uint32_t dest) {
     const struct Nodes* n = self->nodes;
     const NodeIdx list = n->right[call_idx];
     const int first = c->has_self ? 1 : 0;
     const int argc = (int)n->right[list];
-    if (argc != c->params_len - first) {
+    // 後ろの引数は省略できる。省略した引数は0になる
+    const int want = c->params_len - first;
+    if (argc > want) {
         FAIL("引数の数が違います: %s", str_table_get(c->name_idx));
     }
     const int total = c->params_len + (c->ret_struct >= 0);
@@ -464,6 +465,13 @@ static NodeIdx gen_call_ir(struct IR*restrict self, const NodeIdx call_idx, cons
             exit(1);
         }
     }
+    for (int i = argc; i < want; i++) {
+        const NodeIdx ty_idx = c->param_tys[first + i];
+        if (ptr_ty_of(self, ty_idx) != 0 || resolve_struct_ty(self, ty_idx) >= 0) {
+            FAIL("ポインタと構造体の引数は省略できません: %s", str_table_get(c->name_idx));
+        }
+        values[i] = number(self, reg_ty(self, ty_idx), "0");
+    }
 
     if (c->is_inline) {
         return gen_inline_call(self, c, values, dest);
@@ -475,7 +483,7 @@ static NodeIdx gen_call_ir(struct IR*restrict self, const NodeIdx call_idx, cons
     if (c->has_self) {
         emit(self, IRK_ArgAddr, IRT_I64, UINT32_MAX, c->self_base, 0);
     }
-    for (int i = 0; i < argc; i++) {
+    for (int i = 0; i < want; i++) {
         emit(self, IRK_Arg, reg_ty(self, c->param_tys[first + i]), UINT32_MAX, values[i], 0);
     }
 

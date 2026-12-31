@@ -6,5 +6,8 @@ build
 app
 *.exe
 *.s
+*.out
 count.py
 p
+hhh
+aa.md
