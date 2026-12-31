@@ -49,7 +49,9 @@ enum InstructionKind {
     IRK_Gt,
     IRK_Le,
     IRK_Ge,
-    IRK_Ne
+    IRK_Ne,
+    // インラインアセンブラの1行 left=行の文字列 (str_table)
+    IRK_Asm
 };
 
 enum InstructionType {

@@ -235,6 +235,7 @@ const char* get_node_kind_txt(const enum NodeKind kind) {
         [Not] = "!", [LogAnd] = "&&", [LogOr] = "||",
         [Ne] = "!=", [Mod] = "%",
         [OpAssign] = "op assign", [DerefOpAssign] = "deref op assign",
+        [InlineAsm] = "inline asm",
     };
     const size_t i = (size_t)(unsigned char)kind;
 

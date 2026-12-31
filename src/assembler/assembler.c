@@ -39,6 +39,34 @@ static char* read_file(const char* path, size_t* len) {
     return buf;
 }
 
+int as_encode_line(struct AsmGen* out, const char* line) {
+    if (out == NULL || line == NULL || strpbrk(line, "\r\n") != NULL) {
+        fprintf(stderr, "inline asm: 渡せるのは1行だけです\n");
+        return -1;
+    }
+    // 字句解析は文字列テーブルを作り直すので、呼び出し元のテーブルを退避する。
+    // `line`はそのテーブルの中を指していてもよい
+    const struct StrTable saved = str_table;
+    memset(&str_table, 0, sizeof(str_table));
+
+    int result = -1;
+    struct Assembler as;
+    if (as_init(&as, "inline asm") == 0) {
+        if (as_scan(line, strlen(line), as_statement, &as) != 0) {
+            fprintf(stderr, "inline asm: 変換できません: %s\n", line);
+        } else if (as.syms_len != 0 || as.fixups_len != 0) {
+            fprintf(stderr, "inline asm: ラベルやシンボルは機械語生成では使えません: %s\n", line);
+        } else if (as.gen.asm_code_len == 0 ||
+            push_asmcode_to_heap(out, as.gen.asm_code, as.gen.asm_code_len) == 0) {
+            result = 0;
+        }
+        as_del(&as);
+    }
+
+    str_table = saved;
+    return result;
+}
+
 int assemble_api(const char* file_name) {
     const char* output = "a.o";
 

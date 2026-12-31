@@ -44,6 +44,53 @@ static void reserve_fixed_regs(void) {
     }
 }
 
+// 1行をそのまま出力する。長さに制限がないように`buf`は通さない
+static int emit_raw_line(struct AsmGen* self, const char* line) {
+    if (push_asmcode_to_heap(self, self->stack_asmcode, self->stack_code_len) != 0) {
+        return -1;
+    }
+    self->stack_code_len = 0;
+    return push_asmcode_to_heap(self, "    ", 4) != 0 ||
+        push_asmcode_to_heap(self, line, strlen(line)) != 0 ||
+        push_asmcode_to_heap(self, "\n", 1) != 0 ? -1 : 0;
+}
+
+// 連続する`asm`の行の前後で、使用中のレジスタを退避・復元する。
+// 値がレジスタに残ったまま次の文に進むことがあるため
+static int assemble_inline_asm_code(
+    struct AsmGen *restrict self,
+    const struct Instructions *restrict ir,
+    const uint32_t idx
+) {
+    const int first = idx == 0 || ir->kinds[idx - 1] != IRK_Asm;
+    const int last = idx + 1 >= ir->ir_len || ir->kinds[idx + 1] != IRK_Asm;
+    int saved[64];
+    int saved_len = 0;
+    for (int r = 0; r < reg_alloc.reg_room_len; r++) {
+        if (reg_alloc.reg_room[r] == RS_InUsed && reg_alloc.reg_idx_bind[r] != -1) {
+            saved[saved_len++] = r;
+        }
+    }
+    char line[32];
+    if (first) {
+        for (int i = 0; i < saved_len; i++) {
+            snprintf(line, sizeof(line), "pushq %%%s", x64_register_map[DQ][saved[i]]);
+            if (emit_raw_line(self, line) != 0) return -1;
+        }
+        // rspは16バイト境界のままにする
+        if (saved_len % 2 && emit_raw_line(self, "subq $8, %rsp") != 0) return -1;
+    }
+    if (emit_raw_line(self, str_table_get(ir->left_idx[idx])) != 0) return -1;
+    if (last) {
+        if (saved_len % 2 && emit_raw_line(self, "addq $8, %rsp") != 0) return -1;
+        for (int i = saved_len; i-- > 0;) {
+            snprintf(line, sizeof(line), "popq %%%s", x64_register_map[DQ][saved[i]]);
+            if (emit_raw_line(self, line) != 0) return -1;
+        }
+    }
+    return 0;
+}
+
 // 生成する対象が、機械語の場合、idxとoffsetを登録
 static inline int record_func_and_label(
     struct AsmGen *restrict self,
@@ -143,6 +190,10 @@ int convert_ssa_to_asmcode(
                 if (assemble_jmp_code(ir, i) == -1)
                     return -1;
                 push_asmcode_to_stack(self);
+                break;
+            case IRK_Asm:
+                if (assemble_inline_asm_code(self, ir, i) == -1)
+                    return -1;
                 break;
             case IRK_Mov:
                 // 定数は使う側で即値として埋め込むので、命令もレジスタも不要

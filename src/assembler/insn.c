@@ -29,6 +29,7 @@ enum Form {
     F_Leave,
     F_Ret,
     F_Syscall,
+    F_Nop,
 };
 
 struct Mnemonic {
@@ -63,7 +64,7 @@ static int find_mnemonic(const char* name, struct Mnemonic* out) {
         {"cqo", F_SignExt, 8}, {"cqto", F_SignExt, 8}, {"cdq", F_SignExt, 4}, {"cltd", F_SignExt, 4},
         {"jmp", F_Jmp, 0}, {"call", F_Call, 0}, {"callq", F_Call, 0},
         {"leave", F_Leave, 0}, {"leaveq", F_Leave, 0}, {"retq", F_Ret, 0},
-        {"syscall", F_Syscall, 0},
+        {"syscall", F_Syscall, 0}, {"nop", F_Nop, 0},
         {"jo", F_Jcc, XC_O}, {"jno", F_Jcc, XC_NO},
         {"jb", F_Jcc, XC_B}, {"jc", F_Jcc, XC_B}, {"jnae", F_Jcc, XC_B},
         {"jae", F_Jcc, XC_AE}, {"jnb", F_Jcc, XC_AE}, {"jnc", F_Jcc, XC_AE},
@@ -167,6 +168,7 @@ static int encode(struct Assembler* as, const struct Mnemonic* m, int size,
         case F_Leave: return x64_leave(gen);
         case F_Ret: return x64_ret(gen);
         case F_Syscall: return x64_syscall(gen);
+        case F_Nop: return push_asmcode_to_heap(gen, "\x90", 1);
         case F_SignExt: return x64_sign_extend_rax(gen, m->arg);
         default: break;
     }

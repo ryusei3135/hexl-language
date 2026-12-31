@@ -474,6 +474,12 @@ int parse_def_syntax(struct Parser* self, const int def_name_idx) {
                 exit(1);
             }
 
+            if (strcmp(str_table_get(ty_name_idx), "asm") == 0 &&
+                peek_tkn(self) != NULL && peek_tkn(self)->kind == TK_LBrace) {
+                LOG_ERR("`asm`は関数の中でだけ使えます: %s", str_table_get(def_name_idx));
+                exit(1);
+            }
+
             const NodeIdx ty_idx = parse_value_ty_node(self);
             TryNull(current_tkn(self));
             const enum TknKind k = current_tkn(self)->kind;

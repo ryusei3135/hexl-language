@@ -457,6 +457,13 @@ int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const NodeIdx 
                 break;
             case ScopeLabel:
                 break;
+            case InlineAsm:
+                if (push_ssa_ir(&self->ssa, IRK_Asm, IRT_I32, UINT32_MAX,
+                        nodes->left[stmt_idx], 0) < 0) {
+                    LOG_ERR("IR命令の追加に失敗しました");
+                    return -1;
+                }
+                break;
             case Jmp:
                 if (gen_jmp(self, stmt_idx) < 0) {
                     return -1;

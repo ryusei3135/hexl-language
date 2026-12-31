@@ -7,6 +7,7 @@
 #include "../x64/encode.h"
 #include "ir.h"
 #include "asmgen.h"
+#include "../../../assembler/as.h"
 
 #define RAX 0
 #define RCX 1
@@ -543,6 +544,37 @@ int assemble_label_bytecode(
     return x64_alu(self, XA_Sub, 8, x64_imm((int64_t)ir->right_idx[idx]), reg64(RSP));
 }
 
+// `emit_asmcode`側の`assemble_inline_asm_code`と同じ退避をして、1行を機械語にする
+static int assemble_inline_asm(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
+    const int first = idx == 0 || ir->kinds[idx - 1] != IRK_Asm;
+    const int last = idx + 1 >= ir->ir_len || ir->kinds[idx + 1] != IRK_Asm;
+    int saved[64];
+    int saved_len = 0;
+    for (int r = 0; r < reg_alloc.reg_room_len; r++) {
+        if (reg_alloc.reg_room[r] == RS_InUsed && reg_alloc.reg_idx_bind[r] != -1) {
+            saved[saved_len++] = r;
+        }
+    }
+    if (first) {
+        for (int i = 0; i < saved_len; i++) {
+            TRY(x64_push(self, reg64(saved[i])));
+        }
+        if (saved_len % 2) {
+            TRY(x64_alu(self, XA_Sub, 8, x64_imm(8), reg64(RSP)));
+        }
+    }
+    TRY(as_encode_line(self, str_table_get(ir->left_idx[idx])));
+    if (last) {
+        if (saved_len % 2) {
+            TRY(x64_alu(self, XA_Add, 8, x64_imm(8), reg64(RSP)));
+        }
+        for (int i = saved_len; i-- > 0;) {
+            TRY(x64_pop(self, saved[i]));
+        }
+    }
+    return 0;
+}
+
 int assemble_bytecode(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
     switch (ir->kinds[idx]) {
         case IRK_Add:
@@ -565,6 +597,8 @@ int assemble_bytecode(struct AsmGen*restrict self, const struct Instructions*res
             return assemble_jmp(self, ir, idx);
         case IRK_Ret:
             return assemble_ret(self, ir, idx);
+        case IRK_Asm:
+            return assemble_inline_asm(self, ir, idx);
         case IRK_Mem:
             return assemble_stack_var(self, ir, idx);
         case IRK_Load:

@@ -165,6 +165,26 @@ static void parse_prefix_op(struct Parser*restrict self, struct Scopes*restrict 
     append_op_assign(self, stmts, name, UINT32_MAX, op, one_literal(self));
 }
 
+// `asm { "..." "..." }` (current_tknは`asm`)。1行ごとにInlineAsmノードを追加する
+static void parse_inline_asm(struct Parser*restrict self, struct Scopes*restrict stmts) {
+    advance_tkn(self);
+    expect_tkn(self, TK_LBrace);
+    for (;;) {
+        const struct Tkn* token = current_tkn(self);
+        TryNullExit(token);
+        if (token->kind == TK_RBrace) {
+            advance_tkn(self);
+            return;
+        }
+        if (token->kind != TK_StrLiteral) {
+            LOG_ERR("`asm{}`の中には文字列だけを書けます %s", TK_NAME[token->kind]);
+            exit(1);
+        }
+        append(stmts, (NodeIdx)push_nodes(&self->nodes, InlineAsm, (NodeIdx)token->val_idx, UINT32_MAX));
+        advance_tkn(self);
+    }
+}
+
 // `{}`の中の1項目を読んで`stmts`に追加する
 // `top`が真ならトップレベルの`{}`の中で、関数も定義できる
 void parse_item(struct Parser*restrict self, struct Scopes*restrict stmts, const int top, const NodeIdx block_param) {
@@ -284,6 +304,16 @@ void parse_item(struct Parser*restrict self, struct Scopes*restrict stmts, const
         return;
     }
 
+    // `name: asm { "..." }` インラインアセンブラ。`name`は変数にはならない
+    if (token->kind == TK_Ident && strcmp(str_table_get(token->val_idx), "asm") == 0 &&
+        peek_tkn(self) != NULL && peek_tkn(self)->kind == TK_LBrace) {
+        if (top) {
+            LOG_ERR("`asm`は関数の中でだけ使えます: %s", str_table_get(name_idx));
+            exit(1);
+        }
+        parse_inline_asm(self, stmts);
+        return;
+    }
     // `name: {` はスコープ型
     if (token->kind == TK_LBrace) {
         parse_scope_ty(self, name_idx, stmts, top);

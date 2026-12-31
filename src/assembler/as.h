@@ -116,5 +116,10 @@ int as_link(struct Assembler* as);
 int as_write_object(const struct Assembler* as, const char* path);
 
 
+// assembler.c
+// 1行(`;`で区切れば複数の命令)を機械語にして`out`の末尾に足す。失敗は-1。
+// 1行だけで完結しないもの(ラベル、`jmp`や`call`の飛び先、シンボル)は使えない
+int as_encode_line(struct AsmGen* out, const char* line);
+
 // main
 int assemble_api(const char* file_name);

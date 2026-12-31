@@ -90,6 +90,8 @@ enum NodeKind: char {
     // `!=` `%`
     Ne,
     Mod,
+    // `name: asm { "..." }` の1行 left=行の文字列 (str_table)
+    InlineAsm,
 };
 
 struct Nodes {
