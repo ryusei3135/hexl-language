@@ -31,6 +31,25 @@ enum X64Alu {
     XA_Sub,
     XA_Imul,
     XA_Cmp,
+    XA_And,
+    XA_Or,
+    XA_Xor,
+};
+
+// F7系の1オペランド命令。値はModRMの拡張
+enum X64Unary {
+    XU_Not = 2,
+    XU_Neg = 3,
+    XU_Mul = 4,
+    XU_Imul = 5,
+    XU_Div = 6,
+    XU_Idiv = 7,
+};
+
+// 条件ジャンプの条件。値はオペコードの下位4bit
+enum X64Cond {
+    XC_O, XC_NO, XC_B, XC_AE, XC_E, XC_NE, XC_BE, XC_A,
+    XC_S, XC_NS, XC_P, XC_NP, XC_L, XC_GE, XC_LE, XC_G,
 };
 
 struct X64Opnd x64_reg(const int reg, const int size);
@@ -46,6 +65,9 @@ int x64_movsx64(struct AsmGen* self, const int src_size, const struct X64Opnd sr
 int x64_alu(struct AsmGen* self, const enum X64Alu op, const int size,
     const struct X64Opnd src, const struct X64Opnd dst);
 int x64_idiv(struct AsmGen* self, const int size, const int reg);
+int x64_unary(struct AsmGen* self, const enum X64Unary op, const int size, const struct X64Opnd rm);
+// `src`はレジスタか即値
+int x64_test(struct AsmGen* self, const int size, const struct X64Opnd src, const struct X64Opnd dst);
 // cqo (size 8) か cdq (size 4)
 int x64_sign_extend_rax(struct AsmGen* self, const int size);
 int x64_push(struct AsmGen* self, const struct X64Opnd src);
@@ -60,4 +82,5 @@ int x64_syscall(struct AsmGen* self);
 int x64_jmp(struct AsmGen *restrict self, uint32_t *restrict pos);
 int x64_je(struct AsmGen *restrict self, uint32_t *restrict pos);
 int x64_call(struct AsmGen *restrict self, uint32_t *restrict pos);
+int x64_jcc(struct AsmGen *restrict self, const enum X64Cond cond, uint32_t *restrict pos);
 void x64_patch_rel32(struct AsmGen* self, const uint32_t pos, const uint32_t target);

@@ -1,6 +1,6 @@
 /*
 *  x64の命令のエンコード
-*  GNU asと同じ長さの形式を選ぶ(jmp, jeだけは常にrel32)
+*  GNU asと同じ長さの形式を選ぶ(jmp, jccだけは常にrel32)
 */
 
 #include "encode.h"
@@ -190,7 +190,10 @@ int x64_alu(struct AsmGen* self, const enum X64Alu op, const int size,
     }
 
     // `ext`は即値の形式のときのModRMの拡張、`base`はレジスタの形式のオペコード
-    const int ext = op == XA_Add ? 0 : op == XA_Sub ? 5 : 7;
+    static const int alu_ext[] = {
+        [XA_Add] = 0, [XA_Sub] = 5, [XA_Cmp] = 7, [XA_And] = 4, [XA_Or] = 1, [XA_Xor] = 6,
+    };
+    const int ext = alu_ext[op];
     const uint8_t base = (uint8_t)(ext * 8);
     if (src.kind == XO_Imm) {
         const int is_acc = dst.kind == XO_Reg && dst.reg == 0;
@@ -224,6 +227,40 @@ int x64_alu(struct AsmGen* self, const enum X64Alu op, const int size,
 int x64_idiv(struct AsmGen* self, const int size, const int reg) {
     struct Insn in = {0};
     put_op1(&in, size, 0xF7, 7, 0, x64_reg(reg, size));
+    return flush(self, &in);
+}
+
+int x64_unary(struct AsmGen* self, const enum X64Unary op, const int size, const struct X64Opnd rm) {
+    struct Insn in = {0};
+    if (rm.kind == XO_Imm || (rm.kind == XO_Reg && rm.size != size)) {
+        return bad_operand("unary");
+    }
+    put_op1(&in, size, size == 1 ? 0xF6 : 0xF7, (int)op, 0, rm);
+    return flush(self, &in);
+}
+
+int x64_test(struct AsmGen* self, const int size, const struct X64Opnd src, const struct X64Opnd dst) {
+    struct Insn in = {0};
+    if ((src.kind == XO_Reg && src.size != size) || (dst.kind == XO_Reg && dst.size != size) ||
+        dst.kind == XO_Imm || (src.kind == XO_Mem && dst.kind == XO_Mem) ||
+        (src.kind == XO_Imm && !fits32(src.imm))) {
+        return bad_operand("test");
+    }
+    if (src.kind == XO_Imm) {
+        // testには符号拡張される8bit即値の形式がない
+        if (dst.kind == XO_Reg && dst.reg == 0) {
+            if (size == 8) put8(&in, 0x48);
+            put8(&in, size == 1 ? 0xA8 : 0xA9);
+        } else {
+            put_op1(&in, size, size == 1 ? 0xF6 : 0xF7, 0, 0, dst);
+        }
+        put_le(&in, (uint64_t)src.imm, size == 1 ? 1 : 4);
+    } else if (src.kind == XO_Reg) {
+        put_op1(&in, size, size == 1 ? 0x84 : 0x85, src.reg, 1, dst);
+    } else {
+        // testは左右を入れ替えても同じ
+        put_op1(&in, size, size == 1 ? 0x84 : 0x85, dst.reg, 1, src);
+    }
     return flush(self, &in);
 }
 
@@ -309,11 +346,15 @@ int x64_jmp(struct AsmGen *restrict self, uint32_t *restrict pos) {
     return branch(self, in, pos);
 }
 
-int x64_je(struct AsmGen *restrict self, uint32_t *restrict pos) {
+int x64_jcc(struct AsmGen *restrict self, const enum X64Cond cond, uint32_t *restrict pos) {
     struct Insn in = {0};
     put8(&in, 0x0F);
-    put8(&in, 0x84);
+    put8(&in, (uint8_t)(0x80 + cond));
     return branch(self, in, pos);
+}
+
+int x64_je(struct AsmGen *restrict self, uint32_t *restrict pos) {
+    return x64_jcc(self, XC_E, pos);
 }
 
 int x64_call(struct AsmGen *restrict self, uint32_t *restrict pos) {
