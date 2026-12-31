@@ -49,6 +49,9 @@ enum TknKind {
     TK_Not,
     TK_AndAnd,
     TK_OrOr,
+    // `!=` `%`
+    TK_NotEq,
+    TK_Percent,
 };
 
 /* TknKind と同じ順序で並べること */
@@ -61,7 +64,8 @@ static const char *const TK_NAME[] = {
     "ColonColon", "equal equal", "amp",
     "++", "--", "<=", ">=", "<<", ">>",
     "+=", "-=", "*=", "/=", "<<=", ">>=",
-    "!", "&&", "||"
+    "!", "&&", "||",
+    "!=", "%"
 };
 
 struct Tkn {

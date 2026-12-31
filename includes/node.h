@@ -87,6 +87,9 @@ enum NodeKind: char {
     OpAssign,
     // `[ptr] += value` left=ポインタの式, right=OpAssignと同じ演算のノード
     DerefOpAssign,
+    // `!=` `%`
+    Ne,
+    Mod,
 };
 
 struct Nodes {

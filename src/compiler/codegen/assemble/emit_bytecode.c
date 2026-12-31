@@ -95,7 +95,7 @@ static int calc_into(struct AsmGen* self, const enum InstructionKind k, const in
 
 // idivはrdx:raxを割るので、使うレジスタをすべて退避する
 static int calc_div(struct AsmGen* self, const int size,
-    const struct X64Opnd left, const struct X64Opnd right, const int dst) {
+    const struct X64Opnd left, const struct X64Opnd right, const int dst, const int remainder) {
     TRY(x64_push(self, reg64(RAX)));
     TRY(x64_push(self, reg64(RCX)));
     TRY(x64_push(self, reg64(RDX)));
@@ -106,6 +106,9 @@ static int calc_div(struct AsmGen* self, const int size,
     TRY(x64_pop(self, RCX));
     TRY(x64_sign_extend_rax(self, size));
     TRY(x64_idiv(self, size, RCX));
+    if (remainder) {
+        TRY(x64_mov(self, size, x64_reg(RDX, size), x64_reg(RAX, size)));
+    }
     TRY(x64_pop(self, RDX));
     TRY(x64_pop(self, RCX));
     if (dst == RAX) {
@@ -132,8 +135,8 @@ int assemble_calcul_bytecode(struct AsmGen*restrict self, const struct Instructi
     TRY(reg);
     const struct X64Opnd dst = x64_reg(reg, size);
 
-    if (ir->kinds[idx] == IRK_Div) {
-        TRY(calc_div(self, size, left, right, reg));
+    if (ir->kinds[idx] == IRK_Div || ir->kinds[idx] == IRK_Mod) {
+        TRY(calc_div(self, size, left, right, reg, ir->kinds[idx] == IRK_Mod));
     } else {
         if (!(left.kind == XO_Reg && left.reg == reg && left.size == size)) {
             TRY(x64_mov(self, size, left, dst));
@@ -151,6 +154,7 @@ static enum X64Cond cond_code(const enum InstructionKind k) {
         case IRK_Gt: return XC_G;
         case IRK_Le: return XC_LE;
         case IRK_Ge: return XC_GE;
+        case IRK_Ne: return XC_NE;
         default: return XC_E;
     }
 }
@@ -545,6 +549,7 @@ int assemble_bytecode(struct AsmGen*restrict self, const struct Instructions*res
         case IRK_Sub:
         case IRK_Mul:
         case IRK_Div:
+        case IRK_Mod:
             return assemble_calcul_bytecode(self, ir, idx);
         case IRK_Shl:
         case IRK_Shr:
@@ -553,6 +558,7 @@ int assemble_bytecode(struct AsmGen*restrict self, const struct Instructions*res
         case IRK_Gt:
         case IRK_Le:
         case IRK_Ge:
+        case IRK_Ne:
             return assemble_operator_bytecode(self, ir, idx);
         case IRK_Jmp:
         case IRK_JmpIf:

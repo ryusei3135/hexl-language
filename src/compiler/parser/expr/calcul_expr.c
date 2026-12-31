@@ -27,11 +27,11 @@ static const struct {
 } binary_ops[] = {
     {TK_OrOr, LogOr, 1},
     {TK_AndAnd, LogAnd, 2},
-    {TK_EqEq, Eq, 3},
+    {TK_EqEq, Eq, 3}, {TK_NotEq, Ne, 3},
     {TK_LAngleBracket, Lt, 4}, {TK_RAngleBracket, Gt, 4}, {TK_Le, Le, 4}, {TK_Ge, Ge, 4},
     {TK_Shl, Shl, 5}, {TK_Shr, Shr, 5},
     {TK_Plus, Add, 6}, {TK_Minus, Sub, 6},
-    {TK_Asterisk, Mul, 7}, {TK_Slash, Div, 7},
+    {TK_Asterisk, Mul, 7}, {TK_Slash, Div, 7}, {TK_Percent, Mod, 7},
 };
 
 // `level`以上の強さの2項演算子をまとめる。同じ強さは左から

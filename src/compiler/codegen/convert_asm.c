@@ -125,6 +125,7 @@ int convert_ssa_to_asmcode(
                 push_asmcode_to_stack(self);
                 break;
             case IRK_Div:
+            case IRK_Mod:
             case IRK_Shl:
             case IRK_Shr:
             case IRK_Eq:
@@ -132,6 +133,7 @@ int convert_ssa_to_asmcode(
             case IRK_Gt:
             case IRK_Le:
             case IRK_Ge:
+            case IRK_Ne:
                 if (assemble_operator_asmcode(self, ir, i) == -1)
                     return -1;
                 break;

@@ -90,6 +90,7 @@ static int defines_value(const struct Instructions* ir, const uint32_t i) {
     switch (ir->kinds[i]) {
         case IRK_Add: case IRK_Sub: case IRK_Mul: case IRK_Div:
         case IRK_Shl: case IRK_Shr: case IRK_Eq: case IRK_Lt: case IRK_Gt: case IRK_Le: case IRK_Ge:
+            case IRK_Ne: case IRK_Mod:
         case IRK_Load: case IRK_Call: case IRK_Mem:
         case IRK_Addr: case IRK_LoadPtr:
             return ir->val_idx[i] != UINT32_MAX;
@@ -102,6 +103,7 @@ static int uses_value(const struct Instructions* ir, const uint32_t i, const Nod
     switch (ir->kinds[i]) {
         case IRK_Add: case IRK_Sub: case IRK_Mul: case IRK_Div:
         case IRK_Shl: case IRK_Shr: case IRK_Eq: case IRK_Lt: case IRK_Gt: case IRK_Le: case IRK_Ge:
+            case IRK_Ne: case IRK_Mod:
             return ir->left_idx[i] == val || ir->right_idx[i] == val;
         case IRK_Ret: case IRK_Arg: case IRK_LoadPtr:
             return ir->left_idx[i] == val;
@@ -301,7 +303,7 @@ int gen_expr(struct IR*restrict self, const NodeIdx expr_ty_idx, const NodeIdx n
             // 変数はすでに値IDを持っているので、命令を増やさずそのまま使う
             *out_value = var_def_idx;
             return 0;
-        case Eq: case Lt: case Gt: case Le: case Ge:
+        case Eq: case Ne: case Lt: case Gt: case Le: case Ge:
             return gen_compare(self, ty_idx, node_idx, out_value);
         case Not:
             return gen_not(self, ty_idx, node_idx, out_value);
@@ -317,6 +319,7 @@ int gen_expr(struct IR*restrict self, const NodeIdx expr_ty_idx, const NodeIdx n
         case Sub: ik = IRK_Sub; break;
         case Mul: ik = IRK_Mul; break;
         case Div: ik = IRK_Div; break;
+        case Mod: ik = IRK_Mod; break;
         case Shl: ik = IRK_Shl; break;
         case Shr: ik = IRK_Shr; break;
         default:

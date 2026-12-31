@@ -110,6 +110,7 @@ static NodeIdx def_position(
         switch (ir->kinds[i]) {
             case IRK_Add: case IRK_Sub: case IRK_Mul: case IRK_Div:
             case IRK_Shl: case IRK_Shr: case IRK_Eq: case IRK_Lt: case IRK_Gt: case IRK_Le: case IRK_Ge:
+            case IRK_Ne: case IRK_Mod:
             case IRK_Load: case IRK_Call: case IRK_Mem: case IRK_Mov:
             case IRK_Addr: case IRK_LoadPtr:
                 if (ir->val_idx[i] == val) return i;
@@ -149,6 +150,7 @@ static int is_used_in(const struct Instructions* ir, const NodeIdx val,
             case IRK_Mul:
             case IRK_Div:
             case IRK_Shl: case IRK_Shr: case IRK_Eq: case IRK_Lt: case IRK_Gt: case IRK_Le: case IRK_Ge:
+            case IRK_Ne: case IRK_Mod:
                 if (ir->left_idx[i] == val || ir->right_idx[i] == val) return 1;
                 break;
             case IRK_Ret:
@@ -590,24 +592,44 @@ static const char* cond_name(const enum InstructionKind k) {
         case IRK_Gt: return "g";
         case IRK_Le: return "le";
         case IRK_Ge: return "ge";
+        case IRK_Ne: return "ne";
         default: return "e";
     }
 }
 
-// idivはrdx:raxを割るので、使うレジスタをすべて退避する
+// `push`は32bitを超える即値を積めないので、raxを経由する
+static int emit_push(struct AsmGen* self, const char* src) {
+    if (src[0] != '$' || is_imm32(src)) {
+        EMIT("pushq %s", src);
+        return 0;
+    }
+    EMIT("subq $8, %%rsp");
+    EMIT("pushq %%rax");
+    EMIT("movq %s, %%rax", src);
+    EMIT("movq %%rax, 8(%%rsp)");
+    EMIT("popq %%rax");
+    return 0;
+}
+
+// idivはrdx:raxを割り、商をrax、余りをrdxに入れるので、使うレジスタをすべて退避する
 static int emit_div(struct AsmGen* self, const enum InstructionType ty,
-    const char* left, const char* right, const int dst) {
+    const char* left, const char* right, const int dst, const int remainder) {
     const enum OpSize size = convert_irtype_to_opsize(ty);
     EMIT("pushq %%rax");
     EMIT("pushq %%rcx");
     EMIT("pushq %%rdx");
     // どちらの値がrax, rcx, rdxにあっても壊れないように、一旦積んでから降ろす
-    EMIT("pushq %s", right);
-    EMIT("pushq %s", left);
+    if (emit_push(self, right) == -1 || emit_push(self, left) == -1) {
+        return -1;
+    }
     EMIT("popq %%rax");
     EMIT("popq %%rcx");
     EMIT("%s", ty == IRT_I64 ? "cqo" : "cdq");
     EMIT("idiv%c %%%s", convert_irtype_to_suffix(ty), x64_register_map[size][1]);
+    if (remainder) {
+        EMIT("mov%c %%%s, %%%s", convert_irtype_to_suffix(ty),
+            x64_register_map[size][2], x64_register_map[size][0]);
+    }
     EMIT("popq %%rdx");
     EMIT("popq %%rcx");
     if (dst == 0) {
@@ -692,8 +714,8 @@ int assemble_operator_asmcode(struct AsmGen*restrict self, const struct Instruct
     snprintf(dst, sizeof(dst), "%%%s", x64_register_map[size][reg]);
 
     int result = 0;
-    if (k == IRK_Div) {
-        result = emit_div(self, ty, l64, r64, reg);
+    if (k == IRK_Div || k == IRK_Mod) {
+        result = emit_div(self, ty, l64, r64, reg, k == IRK_Mod);
     } else {
         if (strcmp(l, dst) != 0) {
             EMIT("mov%c %s, %s", suffix, l, dst);

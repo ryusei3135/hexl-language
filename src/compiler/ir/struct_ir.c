@@ -783,6 +783,7 @@ static int def_ty(const struct IR* self, const NodeIdx val) {
             case IRK_Mov: case IRK_Add: case IRK_Sub: case IRK_Mul: case IRK_Div:
             case IRK_Shl: case IRK_Shr:
             case IRK_Eq: case IRK_Lt: case IRK_Gt: case IRK_Le: case IRK_Ge:
+            case IRK_Ne: case IRK_Mod:
             case IRK_Load: case IRK_LoadPtr: case IRK_Call:
                 return ir->types[i];
             default:
@@ -879,7 +880,7 @@ static int natural_ty(struct IR* self, const NodeIdx expr) {
             self->instance = caller;
             return ty;
         }
-        case Add: case Sub: case Mul: case Div:
+        case Add: case Sub: case Mul: case Div: case Mod:
             return unify_ty(natural_ty(self, n->left[expr]), natural_ty(self, n->right[expr]));
         case Shl: case Shr:
             return natural_ty(self, n->left[expr]);
@@ -951,7 +952,7 @@ int gen_compare(struct IR*restrict self, const NodeIdx ty_idx, const NodeIdx nod
     }
     const NodeIdx l = gen_as(self, ty, left);
     const NodeIdx r = gen_as(self, ty, right);
-    const enum InstructionKind k = kind == Eq ? IRK_Eq : kind == Lt ? IRK_Lt
+    const enum InstructionKind k = kind == Eq ? IRK_Eq : kind == Ne ? IRK_Ne : kind == Lt ? IRK_Lt
         : kind == Gt ? IRK_Gt : kind == Le ? IRK_Le : IRK_Ge;
     *out_value = binary(self, k, scalar_ty(self, ty_idx), l, r);
     return 0;

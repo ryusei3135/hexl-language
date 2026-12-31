@@ -130,6 +130,7 @@ static int resolve_symbol_chr(const char chr, enum TknKind* out) {
         case '>': *out = TK_RAngleBracket; return 1;
         case '&': *out = TK_Amp; return 1;
         case '!': *out = TK_Not; return 1;
+        case '%': *out = TK_Percent; return 1;
         default:  return 0;
     }
 }
@@ -144,7 +145,7 @@ static const struct {
     {"++", TK_PlusPlus}, {"--", TK_MinusMinus},
     {"<=", TK_Le}, {">=", TK_Ge}, {"<<", TK_Shl}, {">>", TK_Shr},
     {"+=", TK_PlusEq}, {"-=", TK_MinusEq}, {"*=", TK_StarEq}, {"/=", TK_SlashEq},
-    {"&&", TK_AndAnd}, {"||", TK_OrOr},
+    {"&&", TK_AndAnd}, {"||", TK_OrOr}, {"!=", TK_NotEq},
 };
 
 // `s`の先頭が2文字以上の記号ならその長さ、違えば 0

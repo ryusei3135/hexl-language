@@ -38,6 +38,8 @@ enum InstructionKind {
     // val=ポインタの値, right=書く値
     IRK_StorePtr,
     // val=結果, left=ずらす値, right=ずらすビット数
+    // `idiv`の余り
+    IRK_Mod,
     IRK_Shl,
     // 符号を保つ右シフト
     IRK_Shr,
@@ -46,7 +48,8 @@ enum InstructionKind {
     IRK_Lt,
     IRK_Gt,
     IRK_Le,
-    IRK_Ge
+    IRK_Ge,
+    IRK_Ne
 };
 
 enum InstructionType {

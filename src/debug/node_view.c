@@ -44,6 +44,8 @@ static const char* node_kind_name(enum NodeKind kind) {
         case Gt: return "gt";
         case Le: return "le";
         case Ge: return "ge";
+        case Ne: return "ne";
+        case Mod: return "mod";
         case Not: return "not";
         case LogAnd: return "and";
         case LogOr: return "or";
@@ -82,6 +84,8 @@ static const char* instruction_kind_name(enum InstructionKind kind) {
         case IRK_Gt: return "gt";
         case IRK_Le: return "le";
         case IRK_Ge: return "ge";
+        case IRK_Ne: return "ne";
+        case IRK_Mod: return "mod";
         default: return "unknown";
     }
 }
@@ -198,6 +202,8 @@ void print_ir(const struct Instructions* instructions) {
             case IRK_Gt:
             case IRK_Le:
             case IRK_Ge:
+            case IRK_Ne:
+            case IRK_Mod:
                 printf("IR[%u] v%u = %s.%s v%u, v%u\n",
                     i, value, kind, type, left, right);
                 break;
