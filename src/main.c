@@ -3,6 +3,7 @@
 #include "common.h"
 #include "parse.h"
 #include "compiler/lex/lex.h"
+#include "assembler/as.h"
 #include "parse.h"
 #include "ir.h"
 #include "asmgen.h"
@@ -10,6 +11,21 @@
 
 #include <sys/stat.h>
 
+// str の末尾が suffix と一致すれば 1（真）、一致しなければ 0（偽）を返す
+static int ends_with(const char *str, const char *suffix) {
+    if (!str || !suffix) return 0; // NULLチェック
+
+    size_t str_len = strlen(str);
+    size_t suffix_len = strlen(suffix);
+
+    // 検索したい末尾文字列の方が長い場合は一致しない
+    if (suffix_len > str_len) {
+        return 0;
+    }
+
+    // 文字列の「全体の長さ - 末尾の長さ」の位置から比較する
+    return strcmp(str + str_len - suffix_len, suffix) == 0;
+}
 
 static int write_asm_code(struct AsmGen* result, const enum EmitCodeKind kind) {
     if (kind == EK_ByteCodeElfX64) {
@@ -112,65 +128,84 @@ static int run(const char* src, size_t len, const enum EmitCodeKind emit_kind) {
 // 引数なしなら`a.s`、`--elf`なら実行ファイル`a.out`を出力する
 int main(int argc, char** argv) {
     enum EmitCodeKind emit_kind = EK_AsmCode;
-    if (argc == 2 && strcmp(argv[1], "--elf") == 0) {
-        emit_kind = EK_ByteCodeElfX64;
-    } else if (argc != 1) {
-        fprintf(stderr, "usage: %s [--elf]\n", argv[0]);
-        return 1;
-    }
-    FILE* file = fopen("test.hexl", "rb");
-    if (file == NULL) {
-        perror("test.hexl");
-        return 1;
+    if (argc == 1) {
+        LOG_ERR("command not found");
+        return 0;
     }
 
-    if (fseek(file, 0, SEEK_END) != 0) {
-        perror("test.hexl");
-        fclose(file);
-        return 1;
-    }
-    long file_size = ftell(file);
-    if (file_size < 0) {
-        perror("test.hexl");
-        fclose(file);
-        return 1;
-    }
-    if ((uintmax_t)file_size >= (uintmax_t)SIZE_MAX) {
-        fprintf(stderr, "test.hexl: file is too large\n");
-        fclose(file);
-        return 1;
-    }
-    if (fseek(file, 0, SEEK_SET) != 0) {
-        perror("test.hexl");
-        fclose(file);
-        return 1;
-    }
-
-    size_t len = (size_t)file_size;
-    char* src = (char*)malloc(len + 1);
-    if (src == NULL) {
-        fprintf(stderr, "test.hexl: out of memory\n");
-        fclose(file);
-        return 1;
-    }
-    if (fread(src, 1, len, file) != len) {
-        if (ferror(file)) {
-            perror("test.hexl");
-        } else {
-            fprintf(stderr, "test.hexl: unexpected end of file\n");
+    const char* file_name = argv[1];
+    
+    if (argc >= 2 && ends_with(file_name, ".hexl")) {
+        if (argc >= 3 && strcmp(argv[2], "--elf") == 0) {
+            emit_kind = EK_ByteCodeElfX64;
         }
-        free(src);
-        fclose(file);
-        return 1;
-    }
-    if (fclose(file) != 0) {
-        perror("test.hexl");
-        free(src);
-        return 1;
-    }
 
-    src[len] = '\0';
-    int rc = run(src, len, emit_kind);
-    free(src);
-    return rc == 0 ? 0 : 1;
+        FILE* file = fopen(file_name, "rb");
+        if (file == NULL) {
+            perror(file_name);
+            return 1;
+        }
+
+        if (fseek(file, 0, SEEK_END) != 0) {
+            perror("test.hexl");
+            fclose(file);
+            return 1;
+        }
+        long file_size = ftell(file);
+        if (file_size < 0) {
+            perror("test.hexl");
+            fclose(file);
+            return 1;
+        }
+        if ((uintmax_t)file_size >= (uintmax_t)SIZE_MAX) {
+            fprintf(stderr, "%s: file is too large\n", file_name);
+            fclose(file);
+            return 1;
+        }
+        if (fseek(file, 0, SEEK_SET) != 0) {
+            perror("test.hexl");
+            fclose(file);
+            return 1;
+        }
+
+        size_t len = (size_t)file_size;
+        char* src = (char*)malloc(len + 1);
+        if (src == NULL) {
+            fprintf(stderr, "test.hexl: out of memory\n");
+            fclose(file);
+            return 1;
+        }
+        if (fread(src, 1, len, file) != len) {
+            if (ferror(file)) {
+                perror("test.hexl");
+            } else {
+                fprintf(stderr, "test.hexl: unexpected end of file\n");
+            }
+            free(src);
+            fclose(file);
+            return 1;
+        }
+        if (fclose(file) != 0) {
+            perror("test.hexl");
+            free(src);
+            return 1;
+        }
+
+        src[len] = '\0';
+        int rc = run(src, len, emit_kind);
+        free(src);
+        return rc == 0 ? 0 : 1;
+    }
+    else if (ends_with(file_name, ".s")) {
+        assemble_api(file_name);
+    } else {
+        LOG_ERR("undef");
+    }
+    // if (argc == 2 && strcmp(argv[1], "--elf") == 0) {
+    //     emit_kind = EK_ByteCodeElfX64;
+    // } else if (argc != 1) {
+    //     fprintf(stderr, "usage: %s [--elf]\n", argv[0]);
+    //     return 1;
+    // }
+    return 0;
 }
