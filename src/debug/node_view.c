@@ -22,6 +22,7 @@ static const char* node_kind_name(enum NodeKind kind) {
         case Ptr: return "Ptr";
         case ModifierTy: return "modifier ty";
         case MemStack: return "mem stack";
+        case MemStatic: return "mem static";
         case PubTy: return "pub ty";
         case RetTy: return "RetTy";
         case LabelTy: return "label ty";

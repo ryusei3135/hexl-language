@@ -2,6 +2,86 @@
 #include "expr/expr.h"
 
 
+// 静的領域の変数の型を表すノードの名前
+#define STATIC_TY_NAME "static"
+
+// stackと静的領域の変数の型を生成する関数
+static inline NodeIdx parse_mem_ty_node(struct Parser* self) {
+    advance_tkn(self);
+    const NodeIdx idx = parse_value_ty_node(self);
+    NodeIdx mem_len_idx = 0;
+
+    TryNull(current_tkn(self));
+
+try_ty_parse:
+    switch (current_tkn(self)->kind) {
+        case TK_RBracket:
+            advance_tkn(self);
+            // 静的領域の変数
+            // `.`の後に`ident`が来る場合は静的領域の型の可能性がある
+            if (current_tkn(self)->kind == TK_Dot && peek_tkn(self)->kind == TK_Ident) {
+                advance_tkn(self);
+
+                const struct Tkn* ident = current_tkn(self);
+                TryNull(ident);
+                // 静的領域の変数の型を表すノードを生成
+                if (strcmp(str_table_get(ident->val_idx), STATIC_TY_NAME) == 0) {
+                    // 静的領域の変数の型を生成
+                    advance_tkn(self);
+                    return push_nodes(&self->nodes, MemStatic, idx, mem_len_idx);
+                }
+            }
+            // スタックに配置する型のノードを生成
+            return push_nodes(&self->nodes, MemStack, idx, mem_len_idx);
+        // 数字が来る場合はそれは配列の要素数を表すので、rightにstr_tableのidxを入れる
+        case TK_NumLiteral:
+            if (mem_len_idx != 0) {
+                LOG_ERR("`[]`の中に数字が2つ以上あります");
+                exit(1);
+            }
+            mem_len_idx = current_tkn(self)->val_idx;
+            advance_tkn(self);
+            goto try_ty_parse;
+        default:
+            LOG_ERR("構文エラー");
+            return UINT32_MAX;
+    }
+}
+
+// 普通の型のノードをｓ生成する関数。`pub`や`inline`などの修飾子も処理する
+static inline NodeIdx parse_normal_ty_node(
+    struct Parser*restrict self, 
+    const struct Tkn*restrict now_tkn,
+    int*restrict ty_name_idx
+) {
+    // 文字列テーブルからの参照
+    *ty_name_idx = now_tkn->val_idx;
+    
+    // `pub 型`: 後ろの型全体を PubTy で包む
+    if (strcmp(str_table_get(*ty_name_idx), "pub") == 0) {
+        advance_tkn(self);
+        const NodeIdx inner = parse_value_ty_node(self);
+        return push_nodes(&self->nodes, PubTy, inner, UINT32_MAX);
+    }
+    // `inline:型`: 呼び出し元(参照元)で展開する。ModifierTy で包む
+    // `mut:型`: 再代入できる変数。同じく ModifierTy で包む
+    if ((strcmp(str_table_get(*ty_name_idx), "inline") == 0 ||
+            strcmp(str_table_get(*ty_name_idx), "mut") == 0) &&
+        peek_tkn(self) != NULL && peek_tkn(self)->kind == TK_Colon) {
+        advance_tkn(self);
+        advance_tkn(self);
+        const NodeIdx inner = parse_value_ty_node(self);
+        return push_nodes(&self->nodes, ModifierTy, inner, *ty_name_idx);
+    }
+    // `ret`はキーワードではなく型
+    if (strcmp(str_table_get(*ty_name_idx), "ret") == 0) {
+        advance_tkn(self);
+        return push_nodes(&self->nodes, RetTy, 0, 0);
+    }
+
+    return UINT32_MAX;
+}
+
 NodeIdx parse_value_ty_node(struct Parser* self) {
     const NodeIdx ty_idx = parse_ty_node(self);
     if (self->nodes.kind[ty_idx] == RetTy) {
@@ -55,45 +135,17 @@ NodeIdx parse_ty_node(struct Parser* self) {
     switch (now_tkn->kind) {
         // `[]`で型が囲まれているならスタックに配置する型
         case TK_LBracket:
-            advance_tkn(self);
-            const NodeIdx idx = parse_value_ty_node(self);
-
-            TryNull(current_tkn(self));
-            if (current_tkn(self)->kind == TK_RBracket) {
-                advance_tkn(self);
-                return push_nodes(&self->nodes, MemStack, idx, 0);
-            } else {
-                LOG_ERR("構文エラー");
-            }
-            break;
+            return parse_mem_ty_node(self);
         case TK_Ident:
-            // 文字列テーブルからの参照
-            ty_name_idx = now_tkn->val_idx;
-            
-            // `pub 型`: 後ろの型全体を PubTy で包む
-            if (strcmp(str_table_get(ty_name_idx), "pub") == 0) {
-                advance_tkn(self);
-                const NodeIdx inner = parse_value_ty_node(self);
-                return push_nodes(&self->nodes, PubTy, inner, UINT32_MAX);
-            }
-            // `inline:型`: 呼び出し元(参照元)で展開する。ModifierTy で包む
-            // `mut:型`: 再代入できる変数。同じく ModifierTy で包む
-            if ((strcmp(str_table_get(ty_name_idx), "inline") == 0 ||
-                 strcmp(str_table_get(ty_name_idx), "mut") == 0) &&
-                peek_tkn(self) != NULL && peek_tkn(self)->kind == TK_Colon) {
-                advance_tkn(self);
-                advance_tkn(self);
-                const NodeIdx inner = parse_value_ty_node(self);
-                return push_nodes(&self->nodes, ModifierTy, inner, ty_name_idx);
-            }
-            // `ret`はキーワードではなく型
-            if (strcmp(str_table_get(ty_name_idx), "ret") == 0) {
-                advance_tkn(self);
-                return push_nodes(&self->nodes, RetTy, 0, 0);
+            const NodeIdx normal_ty_idx = parse_normal_ty_node(self, now_tkn, &ty_name_idx);
+            if (normal_ty_idx != UINT32_MAX) {
+                return normal_ty_idx;
             }
             break;
         case TK_LParen:
+            LOG_ERR("`(`で始まる型はまだサポートされていません");
             // 関数の引数を生成
+            return UINT32_MAX;
         default:
             LOG_ERR("このトークンは型のノードに使えません %s", TK_NAME[now_tkn->kind]);
             exit(1);
