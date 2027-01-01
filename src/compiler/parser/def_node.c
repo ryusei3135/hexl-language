@@ -427,6 +427,25 @@ void parse_generic_def(struct Parser* self, const NodeIdx name_idx) {
     self->func_nodes.generics[self->func_nodes.node_len - 1] = (NodeIdx)list;
 }
 
+// current_tknが構造体の定義の前の`pub`なら進める
+static void skip_struct_pub(struct Parser* self) {
+    const struct Tkn* t = current_tkn(self);
+    const struct Tkn* next = peek_tkn(self);
+    if (t == NULL || next == NULL || t->kind != TK_Ident ||
+        strcmp(str_table_get(t->val_idx), "pub") != 0) {
+        return;
+    }
+    advance_tkn(self);
+    if (next->kind == TK_LAngleBracket && is_generic_struct(self)) {
+        return;
+    }
+    if (next->kind == TK_Ident && strcmp(str_table_get(next->val_idx), "struct") == 0 &&
+        peek_tkn(self) != NULL && peek_tkn(self)->kind == TK_LBrace) {
+        return;
+    }
+    back_tkn(self);
+}
+
 // 呼び出し元では、必ずトークンが TK_Identでなければいけない
 // 引数`def_name_idx`は定義の名前 
 int parse_def_syntax(struct Parser* self, const int def_name_idx) {
@@ -437,6 +456,10 @@ int parse_def_syntax(struct Parser* self, const int def_name_idx) {
     }
     self->idx++;
     TryNull(current_tkn(self));
+
+    // `name:pub struct {..}` `name:pub <T>struct {..}`
+    // 構造体はどこからでも`use`できるので、`pub`は読み飛ばすだけ
+    skip_struct_pub(self);
 
     switch (GET_TKN_KIND(self)) {
         case TK_LAngleBracket:
