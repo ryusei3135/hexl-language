@@ -73,6 +73,7 @@ enum InstructionType {
     IRT_U32,
     IRT_I8,
     IRT_STACK,
+    IRT_STATIC,
     IRT_FUNC,
 };
 

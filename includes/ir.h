@@ -35,6 +35,9 @@ struct IR {
     int ret_struct;
     uint32_t sret_slot;
 
+    // 静的領域に割り当てたバイト数
+    uint32_t static_sizes;
+
     struct Instance* instances;
     int instance_len;
     int instance_cap;

@@ -308,5 +308,6 @@ int init_IR(struct IR*restrict self, struct Nodes*restrict n, struct Scopes*rest
     self->func_begin = 0;
     self->func_end = UINT32_MAX;
     self->instance_done = 0;
+    self->static_sizes = 0;
     return 0;
 }

@@ -150,9 +150,10 @@ int resolve_def_all_var(
 
     // `ident: ret = value` は value を関数の戻り値の型で返す
     const int is_ret = nodes->kind[ty_idx] == RetTy;
-    // `[型]` は式を中の型で計算し、最後の値だけをスタックに置く
+    // `[型]` は式を中の型で計算し、最後の値だけを指定領域に置く
     NodeIdx value_ty_idx = is_ret ? ret_ty_idx : ty_idx;
     int is_stack = 0;
+    int is_static = 0;
 
     switch (nodes->kind[value_ty_idx]) {
         case MemStack:
@@ -160,8 +161,9 @@ int resolve_def_all_var(
             is_stack = 1;
             break;
         case MemStatic:
-            LOG_ERR("スタックに置く変数の型が不正です");
-            return -1;
+            value_ty_idx = nodes->left[value_ty_idx];
+            is_static = 1;
+            break;
         default:
             break;
     }
@@ -175,14 +177,17 @@ int resolve_def_all_var(
         TRY_GEN_EXPR(gen_expr(self, value_ty_idx, nodes->right[stmt_idx], result));
     }
 
-    if (is_stack && !is_ret) {
+    if ((is_stack && !is_ret) || is_static) {
         enum InstructionType slot_ty;
         if (nodes->kind[value_ty_idx] != TyName ||
             resolve_ty_name(nodes->left[value_ty_idx], &slot_ty) == -1) {
-            LOG_ERR("スタックに置けない型です");
+            LOG_ERR("メモリ領域に置けない型です");
             return -1;
         }
-        if (inject_stack_alloc(self, *result, result, resolve_ty_opsize(slot_ty)) < 0) {
+        const int r = is_static
+            ? inject_static_alloc(self, *result, result, resolve_ty_opsize(slot_ty))
+            : inject_stack_alloc(self, *result, result, resolve_ty_opsize(slot_ty));
+        if (r < 0) {
             return -1;
         }
     }

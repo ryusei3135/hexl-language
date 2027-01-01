@@ -58,6 +58,8 @@ enum OpSize resolve_ty_opsize(const enum InstructionType ty) {
         case IRT_I8: return DB;
         case IRT_I32: return DD;
         case IRT_I64: return DQ;
+        case IRT_U32: return DD;
+        case IRT_U64: return DQ;
         default:
             LOG_ERR("err %d", ty);
             exit(1);

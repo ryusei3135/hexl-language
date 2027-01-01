@@ -110,6 +110,7 @@ static const char* instruction_type_name(enum InstructionType type) {
         case IRT_I64: return "i64";
         case IRT_I32: return "i32";
         case IRT_STACK: return "[stack]";
+        case IRT_STATIC: return "[static]";
         default: return "unknown";
     }
 }
