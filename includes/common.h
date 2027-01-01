@@ -5,6 +5,8 @@
 #include <string.h>
 #include <stdint.h>
 
+#include "span.h"
+
 
 struct StrTable {
     char* str;
@@ -42,8 +44,9 @@ typedef unsigned int NodeIdx;
 
 #define MALLOC_NODE_IDX (NodeIdx*)malloc(sizeof(NodeIdx) * INIT_MALLOC_MEM_LEN)
 
+// `.hexl`の位置が分かるときは、その行を表示する
 #define LOG_ERR(fmt, ...) \
-    fprintf(stderr, "[%s:%d (%s)] " fmt "\n", __FILE__, __LINE__, __func__, ##__VA_ARGS__)
+    diag_log(__FILE__, __LINE__, __func__, fmt, ##__VA_ARGS__)
 
 int init_str_table(void);
 void del_str_table(void);

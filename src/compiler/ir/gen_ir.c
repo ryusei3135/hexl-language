@@ -16,7 +16,6 @@
     do {\
         const int try_r_ = (func);\
         if (try_r_ < 0) {\
-            LOG_ERR("IR ERR -> %d", try_r_);\
             return try_r_;\
         }\
     } while (0)
@@ -242,7 +241,7 @@ static void del_inline_vars(void) {
     inline_vars_len = 0;
 }
 
-int gen_expr(struct IR*restrict self, const NodeIdx expr_ty_idx, const NodeIdx node_idx, NodeIdx*restrict out_value) {
+static int gen_expr_node(struct IR*restrict self, const NodeIdx expr_ty_idx, const NodeIdx node_idx, NodeIdx*restrict out_value) {
     const struct Nodes* nodes = self->nodes;
     if (node_idx >= (NodeIdx)nodes->node_len) {
         LOG_ERR("ir生成中に無効なノードidxを参照しました: %u", node_idx);
@@ -339,6 +338,19 @@ int gen_expr(struct IR*restrict self, const NodeIdx expr_ty_idx, const NodeIdx n
 
     *out_value = gen_calcul_ir_node(self, ik, ty_idx, left_value, right_value);
     return *out_value == UINT32_MAX ? -1 : 0;
+}
+
+// 失敗したときは、いちばん内側の式の位置を残す
+int gen_expr(struct IR*restrict self, const NodeIdx expr_ty_idx, const NodeIdx node_idx, NodeIdx*restrict out_value) {
+    const struct Span outer = diag_current();
+    if (node_idx < (NodeIdx)self->nodes->node_len) {
+        diag_set(self->nodes->span[node_idx]);
+    }
+    const int r = gen_expr_node(self, expr_ty_idx, node_idx, out_value);
+    if (r >= 0) {
+        diag_set(outer);
+    }
+    return r;
 }
 
 // 型の呼び出しをinline展開する
@@ -438,6 +450,8 @@ int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const NodeIdx 
         if (inline_ctx != NULL && inline_ctx->returned) {
             break;
         }
+
+        diag_set(nodes->span[stmt_idx]);
 
         NodeIdx result;
         switch (nodes->kind[stmt_idx]) {
@@ -634,6 +648,8 @@ static int gen_func(struct IR* self, const uint32_t i, const NodeIdx symbol_idx)
     self->count_stack_size = 0;
     self->ret_struct = -1;
     label_scope = label_scope_count++;
+    // 引数と戻り値のエラーは、戻り値の型の位置にする
+    diag_set(self->nodes->span[self->func_nodes->ret_ty_idx[i]]);
     // ラベルを生成
     const uint32_t label_idx = self->ssa.ir_len;
     if (push_ssa_ir(&self->ssa, IRK_Label, IRT_FUNC, 0, symbol_idx, 0) == -1) {
@@ -678,7 +694,7 @@ int gen_ssa_ir(struct IR* self) {
     }
 
     // ジェネリックでない関数を生成する。この中で使われた型が具体化される
-    for (uint32_t i = 0; i < self->func_nodes->node_len; i++) {
+    for (uint32_t i = self->func_begin; i < self->func_nodes->node_len && i < self->func_end; i++) {
         if (self->func_nodes->generics[i] != UINT32_MAX) {
             continue;
         }
@@ -705,7 +721,7 @@ int gen_ssa_ir(struct IR* self) {
     }
 
     // 具体化した関数と、具体化した型のメソッドを生成する。生成中に具体化が増えることもある
-    for (int k = 0; k < self->instance_len; k++) {
+    for (int k = self->instance_done; k < self->instance_len; k++) {
         if (self->instances[k].func_idx >= 0) {
             if (is_inline_ty(self->nodes,
                     self->func_nodes->ret_ty_idx[self->instances[k].func_idx], NULL)) {

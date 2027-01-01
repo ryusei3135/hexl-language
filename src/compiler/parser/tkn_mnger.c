@@ -15,7 +15,6 @@ const struct Tkn* next_tkn(struct Parser* self) {
 
 const struct Tkn* current_tkn(const struct Parser* self) {
     if (self->idx >= self->tkns_len) {
-        LOG_ERR("tkn EOF");
         return NULL;
     }
     return &self->tkns[self->idx];

@@ -151,6 +151,7 @@ int convert_ssa_to_asmcode(
     }
 
     for (uint32_t i = 0; i < ir->ir_len; i++) {
+        diag_set(ir->spans[i]);
         // ラベル以外の機械語はまとめて処理する
         if (emit_kind == EK_ByteCodeElfX64 && ir->kinds[i] != IRK_Label) {
             if (assemble_bytecode(self, ir, i) == -1)
@@ -239,6 +240,7 @@ int convert_ssa_to_asmcode(
         }
     }
 
+    diag_set((struct Span){0});
     if (emit_kind == EK_ByteCodeElfX64) {
         if (link_bytecode(self, ir) == -1) {
             return -1;

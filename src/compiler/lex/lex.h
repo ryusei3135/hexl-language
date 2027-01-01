@@ -74,6 +74,10 @@ int lexer(const char* content, const size_t len);
 /* 解析結果のトークン列（lex_del() を呼ぶまで有効。lexer() が失敗してもそこまでの結果は読める） */
 const struct Tkn* lex_tkns(void);
 int lex_tkns_len(void);
+// `lex_tkns()`と同じ順番の位置の情報
+const struct Span* lex_spans(void);
+// 次の`lexer()`で読むファイル(`diag_add_file`の番号)を指定する
+void lexer_file(const int file);
 
 // 必ずこの関数を実行すること（成功・失敗どちらでも）
 void lex_del(void);

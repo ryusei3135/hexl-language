@@ -187,7 +187,7 @@ static void parse_inline_asm(struct Parser*restrict self, struct Scopes*restrict
 
 // `{}`の中の1項目を読んで`stmts`に追加する
 // `top`が真ならトップレベルの`{}`の中で、関数も定義できる
-void parse_item(struct Parser*restrict self, struct Scopes*restrict stmts, const int top, const NodeIdx block_param) {
+static void parse_item_body(struct Parser*restrict self, struct Scopes*restrict stmts, const int top, const NodeIdx block_param) {
     const struct Tkn* token = current_tkn(self);
     TryNullExit(token);
     if (token->kind == TK_LParen) {
@@ -385,6 +385,16 @@ void parse_item(struct Parser*restrict self, struct Scopes*restrict stmts, const
         return;
     }
     append_def(self, stmts, name_idx, ty_idx, val_idx);
+}
+
+void parse_item(struct Parser*restrict self, struct Scopes*restrict stmts, const int top, const NodeIdx block_param) {
+    const int before = stmts->len;
+    const struct Span first = diag_current();
+    parse_item_body(self, stmts, top, block_param);
+    const struct Span last = diag_last();
+    for (int i = before; i < stmts->len; i++) {
+        set_stmt_span(&self->nodes, stmts->idxs[i], first, last);
+    }
 }
 
 // `{`から`}`までを読んで`stmts`に集める

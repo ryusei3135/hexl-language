@@ -15,6 +15,12 @@ enum LexFlags {
 struct Lexer {
     char* store_chr;
     struct Tkn* tkns;
+    // `tkns`と同じ順番の位置の情報
+    struct Span* spans;
+    // 次に作るトークンの位置
+    struct Span next_span;
+    // 登録したファイルの番号。エラー表示に使わないときは -1
+    int file;
     int tkns_len;
     int tkns_cap;
     int store_len;
@@ -29,15 +35,23 @@ struct Lexer {
 
 // 構造体の初期化と消去する関数
 static struct Lexer lex;
+// `lexer_file`で指定した、次に字句解析するファイル
+static int next_file = -1;
+
+void lexer_file(const int file) {
+    next_file = file;
+}
 
 static int lex_init(void) {
     lex.tkns = (struct Tkn*)malloc(sizeof(struct Tkn) * LEX_STORE_VAL);
     lex.store_chr = (char*)malloc(sizeof(char) * LEX_STORE_VAL);
-    if (lex.tkns == NULL || lex.store_chr == NULL) {
+    lex.spans = (struct Span*)malloc(sizeof(struct Span) * LEX_STORE_VAL);
+    if (lex.tkns == NULL || lex.store_chr == NULL || lex.spans == NULL) {
         lex_del();
         return -1;
     }
-    if (init_str_table() != 0) {
+    // 複数のファイルを読むので、文字列テーブルは`del_str_table`まで引き継ぐ
+    if (str_table.table_start == NULL && init_str_table() != 0) {
         lex_del();
         return -1;
     }
@@ -51,12 +65,16 @@ static int lex_init(void) {
     lex.line = 1;
     lex.col = 0;
     lex.newline = 0;
+    lex.next_span = (struct Span){0};
+    lex.file = next_file;
+    next_file = -1;
     return 0;
 }
 
 void lex_del(void) {
     free(lex.tkns);
     free(lex.store_chr);
+    free(lex.spans);
     memset(&lex, 0, sizeof(lex));
 }
 
@@ -64,12 +82,20 @@ const struct Tkn* lex_tkns(void) {
     return lex.tkns;
 }
 
+const struct Span* lex_spans(void) {
+    return lex.spans;
+}
+
 int lex_tkns_len(void) {
     return lex.tkns_len;
 }
 
 static int lex_error(const char* msg) {
-    fprintf(stderr, "lex error: line %d, col %d: %s\n", lex.line, lex.col, msg);
+    if (lex.file >= 0) {
+        diag_error_at(lex.next_span, "%s", msg);
+    } else {
+        fprintf(stderr, "lex error: line %d, col %d: %s\n", lex.line, lex.col, msg);
+    }
     return -1;
 }
 
@@ -101,9 +127,15 @@ static int push_tkn(struct Tkn tkn) {
         }
 
         lex.tkns = tmp;
+        struct Span* spans = (struct Span*)realloc(lex.spans, sizeof(struct Span)*(lex.tkns_cap+LEX_STORE_VAL));
+        if (spans == NULL) {
+            return 0;
+        }
+        lex.spans = spans;
         lex.tkns_cap += LEX_STORE_VAL;
     }
     lex.tkns[lex.tkns_len] = tkn;
+    lex.spans[lex.tkns_len] = lex.next_span;
     lex.tkns_len++;
     return 1;
 }
@@ -237,6 +269,8 @@ int lexer(const char* content, const size_t len) {
         enum CharType chr_kind = char_type(current_chr);
 
         if (current_chr == '\n') {
+            // 改行の直前の識別子/数値は、改行の印を付ける前にトークンにする
+            if (lex.lex_flags == LF_NONE && lex.store_len > 0 && make_tkn() != 0) return -1;
             lex.newline = 1;
             lex.line++;
             lex.col = 0;
@@ -244,9 +278,15 @@ int lexer(const char* content, const size_t len) {
             lex.col++;
         }
 
+        // 位置。`line`は改行文字を数える前の行
+        const struct Span here = {(uint32_t)idx, (uint32_t)idx + 1,
+            (uint32_t)(current_chr == '\n' ? lex.line - 1 : lex.line),
+            lex.file < 0 ? 0 : (uint32_t)lex.file};
+
         // 文字列リテラルの途中。閉じの " までは文字種に関係なく store_chr に溜める
         if (lex.lex_flags == LF_StrLiteral) {
             if (current_chr == '"') {
+                lex.next_span.end = here.end;
                 lex.lex_flags = LF_MakeStrLiteral;
                 if (make_tkn() != 0) return -1;
                 continue;
@@ -283,23 +323,28 @@ int lexer(const char* content, const size_t len) {
             case CT_ALPHA:
             case CT_NUMBER:
                 if (lex.store_len == 0) {
+                    lex.next_span = here;
                     lex.last_chr_kind = chr_kind;   /* 先頭の文字種で全体の種別が決まる */
                 }
                 if (!push_chr(current_chr)) return lex_error("out of memory");
+                lex.next_span.end = here.end;
                 break;
             case CT_SYMBOL: {
                 if (current_chr == '"') {
                     // 一回目なら文字列リテラル開始のフラグを立てる
                     // 二回目(閉じ)は上の文字列リテラル処理で make_tkn される
+                    lex.next_span = here;
                     lex.lex_flags = LF_StrLiteral;
                     break;
                 }
+                lex.next_span = here;
                 struct Tkn tkn;
                 tkn.val_idx = -1;
                 const size_t long_len = match_long_symbol(content + idx, len - idx, &tkn.kind);
                 if (long_len > 0) {
                     idx += long_len - 1;
                     lex.col += (int)long_len - 1;
+                    lex.next_span.end += (uint32_t)long_len - 1;
                 } else if (!resolve_symbol_chr(current_chr, &tkn.kind)) {
                     return lex_error("unexpected symbol");
                 }
@@ -310,6 +355,7 @@ int lexer(const char* content, const size_t len) {
             case CT_SPACE:
                 break;      /* 区切りなので何もしない */
             default:
+                lex.next_span = here;
                 return lex_error("unexpected character");
         }
     }

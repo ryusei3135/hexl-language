@@ -34,6 +34,7 @@ void make_param_node(struct Parser* self, const NodeIdx def_name_idx, const Node
 #define TryNullExit(p)\
     do {\
         if ((p) == NULL) {\
+            LOG_ERR("ファイルの終わりに達しました");\
             exit(1);\
         }\
     } while (0)

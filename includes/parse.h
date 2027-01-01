@@ -41,7 +41,7 @@ struct Parser {
 // Tknが入ってくる想定、nullならpanic
 #define TryNull(result)\
     if ((result) == NULL) {\
-        LOG_ERR("tkn EOF");\
+        LOG_ERR("ファイルの終わりに達しました");\
         exit(1);\
     }
 

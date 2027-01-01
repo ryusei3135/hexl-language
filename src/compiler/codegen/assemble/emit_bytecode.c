@@ -599,7 +599,10 @@ static int assemble_inline_asm(struct AsmGen*restrict self, const struct Instruc
             TRY(x64_alu(self, XA_Sub, 8, x64_imm(8), reg64(RSP)));
         }
     }
-    TRY(as_encode_line(self, str_table_get(ir->left_idx[idx])));
+    if (as_encode_line(self, str_table_get(ir->left_idx[idx])) == -1) {
+        LOG_ERR("inline asm を変換できません");
+        return -1;
+    }
     if (last) {
         if (saved_len % 2) {
             TRY(x64_alu(self, XA_Add, 8, x64_imm(8), reg64(RSP)));

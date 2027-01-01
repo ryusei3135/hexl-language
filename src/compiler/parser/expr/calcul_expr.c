@@ -52,7 +52,10 @@ static NodeIdx parse_binary(struct Parser* self, const int level) {
         if (right == UINT32_MAX) {
             return UINT32_MAX;
         }
+        const NodeIdx lhs = left;
         left = (NodeIdx)push_nodes(&self->nodes, binary_ops[op].node, left, right);
+        self->nodes.span[left] = self->nodes.span[lhs];
+        self->nodes.span[left].end = self->nodes.span[right].end;
     }
     return left;
 }
@@ -275,5 +278,9 @@ NodeIdx parse_call_args(struct Parser* self, const NodeIdx callee) {
     }
     const int args_node = push_scope_node(self, &args);
     del_scopes(&args);
-    return (NodeIdx)push_nodes(&self->nodes, CallExpr, callee, (NodeIdx)args_node);
+    const NodeIdx call = (NodeIdx)push_nodes(&self->nodes, CallExpr, callee, (NodeIdx)args_node);
+    const uint32_t end = self->nodes.span[call].end;
+    self->nodes.span[call] = self->nodes.span[callee];
+    self->nodes.span[call].end = end;
+    return call;
 }

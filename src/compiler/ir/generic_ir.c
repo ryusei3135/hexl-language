@@ -1,6 +1,6 @@
 /*
 *  ジェネリックの構造体を、型引数ごとの構造体にする(具体化)
-*  具体化した構造体は `Data$int` という名前で、普通の構造体と同じように扱う
+*  具体化した構造体は `Data_G_int` という名前で、普通の構造体と同じように扱う
 */
 
 #include "ir.h"
@@ -109,7 +109,7 @@ int instantiate_func(struct IR* self, const NodeIdx callee_idx) {
     char symbol[256];
     int n = snprintf(symbol, sizeof(symbol), "%s", name);
     for (uint32_t i = 0; i < len && n >= 0 && n < (int)sizeof(symbol); i++) {
-        n += snprintf(symbol + n, sizeof(symbol) - (size_t)n, "$%s", str_table_get(nodes->left[args[i]]));
+        n += snprintf(symbol + n, sizeof(symbol) - (size_t)n, "_G_%s", str_table_get(nodes->left[args[i]]));
     }
     if (n < 0 || n >= (int)sizeof(symbol)) {
         FAIL("名前が長すぎます");
@@ -139,7 +139,7 @@ static int instantiate(struct IR*restrict self, const int template_idx, const No
     char name[256];
     int n = snprintf(name, sizeof(name), "%s", str_table_get(sn->name_idx[template_idx]));
     for (uint32_t i = 0; i < len && n >= 0 && n < (int)sizeof(name); i++) {
-        n += snprintf(name + n, sizeof(name) - (size_t)n, "$%s", str_table_get(self->nodes->left[args[i]]));
+        n += snprintf(name + n, sizeof(name) - (size_t)n, "_G_%s", str_table_get(self->nodes->left[args[i]]));
     }
     if (n < 0 || n >= (int)sizeof(name)) {
         FAIL("名前が長すぎます");

@@ -66,11 +66,9 @@ void del_parser(struct Parser* self) {
 
 
 void parser(struct Parser* self) {
-    for(;;) {
+    // ファイルごとに`tkns_len`を区切って呼ばれる
+    while (self->idx < self->tkns_len) {
         const struct Tkn* now_tkn = current_tkn(self);
-
-        if (now_tkn == NULL)
-            return;
 
         switch (now_tkn->kind) {
             case TK_Ident:

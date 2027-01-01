@@ -110,6 +110,10 @@ struct Nodes {
     enum NodeKind* kind;
     NodeIdx* left;
     NodeIdx* right;
+    // ソース上の位置 (start, end, line)
+    struct Span* span;
+    // 文として`span`を設定したら1
+    char* is_stmt;
     // ノードの長さとメモリの長さ
     int node_len;
     int node_cap;
@@ -151,6 +155,8 @@ int init_nodes(struct Nodes* self);
 // メモリを解放する関数
 void del_nodes(struct Nodes* self);
 // ノードを追加する関数
+// 文のノードの位置を、文の先頭から終わりまでにする
+void set_stmt_span(struct Nodes* self, const NodeIdx node, struct Span first, struct Span last);
 int push_nodes(struct Nodes* self, const enum NodeKind kind, NodeIdx left, NodeIdx right);
 
 const char* get_node_kind_txt(const enum NodeKind kind);

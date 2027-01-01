@@ -24,6 +24,7 @@ static void del_instructions(struct Instructions* self) {
     free(self->val_idx);
     free(self->kinds);
     free(self->types);
+    free(self->spans);
 
     free(self->global_def_list);
 
@@ -59,9 +60,10 @@ static int init_instructions(struct Instructions* ir) {
     ir->val_idx = MALLOC_NODE_IDX;
     ir->left_idx = MALLOC_NODE_IDX;
     ir->right_idx = MALLOC_NODE_IDX;
+    ir->spans = (struct Span*)malloc(sizeof(struct Span) * INIT_MALLOC_MEM_LEN);
 
     if (ir->kinds == NULL || ir->types == NULL || ir->left_idx == NULL ||
-        ir->right_idx == NULL || ir->val_idx == NULL) {
+        ir->right_idx == NULL || ir->val_idx == NULL || ir->spans == NULL) {
         LOG_ERR("メモリの確保失敗");
         del_instructions(ir);
         return ErrMemAllocFailed;
@@ -137,6 +139,12 @@ int push_ssa_ir(
         }
 
         self->types = types;
+
+        struct Span* spans = (struct Span*)realloc(self->spans, sizeof(struct Span) * (size_t)new_cap);
+        if (spans == NULL) {
+            return -1;
+        }
+        self->spans = spans;
         self->ir_cap = new_cap;
     }
 
@@ -146,6 +154,7 @@ int push_ssa_ir(
     self->right_idx[len] = r;
     self->kinds[len] = k;
     self->types[len] = t;
+    self->spans[len] = diag_current();
     self->ir_len++;
     return 0;
 }
@@ -241,6 +250,13 @@ int get_stack_frame_idx(struct Instructions* self, const enum OpSize new_size) {
 }
 
 
+void del_IR_unit(struct IR* self) {
+    del_instructions(&self->ssa);
+    del_var_table(self->var_table);
+    free(self->var_table);
+    self->var_table = NULL;
+}
+
 // ここで、パーサーで作った情報はすべて解放する
 void del_IR(struct IR* self) {
     del_instructions(&self->ssa);
@@ -289,5 +305,8 @@ int init_IR(struct IR*restrict self, struct Nodes*restrict n, struct Scopes*rest
     self->instance_len = 0;
     self->instance_cap = 0;
     self->instance = -1;
+    self->func_begin = 0;
+    self->func_end = UINT32_MAX;
+    self->instance_done = 0;
     return 0;
 }

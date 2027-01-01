@@ -40,11 +40,19 @@ struct IR {
     int instance_cap;
     // メソッドを生成中の具体化(instancesの中の位置)。なければ -1
     int instance;
+
+    // このIRで生成する関数の範囲 [func_begin, func_end)。1ファイルごとに分ける
+    uint32_t func_begin;
+    uint32_t func_end;
+    // 他のファイルで生成済みの具体化の数
+    int instance_done;
 };
 
 
 // ここで、パーサーで作った情報はすべて解放する
 void del_IR(struct IR* ir);
+// パーサーの情報と`instances`は残して、1ファイル分のIRだけを解放する
+void del_IR_unit(struct IR* ir);
 int init_IR(struct IR*restrict ir, struct Nodes*restrict n, struct Scopes*restrict s, struct FuncNodes*restrict f, struct StructDefNodes*restrict sn);
 int gen_ssa_ir(struct IR* ir);
 int make_new_stack_frame(struct Instructions* self);

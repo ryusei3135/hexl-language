@@ -66,8 +66,13 @@ int init_nodes(struct Nodes* self) {
     self->kind = (enum NodeKind*)malloc(sizeof(enum NodeKind) * INIT_MALLOC_MEM_LEN);
     self->left = MALLOC_NODE_IDX;
     self->right = MALLOC_NODE_IDX;
+    self->span = (struct Span*)malloc(sizeof(struct Span) * INIT_MALLOC_MEM_LEN);
+    self->is_stmt = (char*)malloc(INIT_MALLOC_MEM_LEN);
 
-    if (self->kind == NULL || self->left == NULL || self->right == NULL) {
+    if (self->kind == NULL || self->left == NULL || self->right == NULL ||
+        self->span == NULL || self->is_stmt == NULL) {
+        free(self->span);
+        free(self->is_stmt);
         free(self->kind);
         free(self->left);
         free(self->right);
@@ -84,6 +89,8 @@ void del_nodes(struct Nodes* self) {
     free(self->kind);
     free(self->left);
     free(self->right);
+    free(self->span);
+    free(self->is_stmt);
 
     self->node_cap = 0;
     self->node_len = 0;
@@ -113,6 +120,17 @@ int push_nodes(struct Nodes* n, const enum NodeKind k, NodeIdx l, NodeIdx r) {
         n->kind = kinds;
         n->left = left;
         n->right = right;
+
+        struct Span* span = (struct Span*)realloc(n->span, sizeof(struct Span) * (size_t)new_cap);
+        if (span == NULL) {
+            return ErrMemAllocFailed;
+        }
+        n->span = span;
+        char* is_stmt = (char*)realloc(n->is_stmt, (size_t)new_cap);
+        if (is_stmt == NULL) {
+            return ErrMemAllocFailed;
+        }
+        n->is_stmt = is_stmt;
         n->node_cap = new_cap;
     }
 
@@ -120,6 +138,8 @@ int push_nodes(struct Nodes* n, const enum NodeKind k, NodeIdx l, NodeIdx r) {
     n->kind[idx] = k;
     n->left[idx] = l;
     n->right[idx] = r;
+    n->span[idx] = diag_last();
+    n->is_stmt[idx] = 0;
     n->node_len++;
     return idx;
 }
@@ -271,3 +291,13 @@ const char* get_node_kind_txt(const enum NodeKind kind) {
 //     s->name_idx = name_idx;
 //     return s;
 // }
+
+void set_stmt_span(struct Nodes* self, const NodeIdx node, struct Span first, struct Span last) {
+    // 入れ子の文は内側で先に設定されるので、上書きしない
+    if (node >= (NodeIdx)self->node_len || self->is_stmt[node]) {
+        return;
+    }
+    first.end = last.end;
+    self->span[node] = first;
+    self->is_stmt[node] = 1;
+}

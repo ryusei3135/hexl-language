@@ -97,6 +97,8 @@ struct Instructions {
     NodeIdx* val_idx;
     NodeIdx* left_idx;
     NodeIdx* right_idx;
+    // 命令を作った文や式の位置
+    struct Span* spans;
 
     uint32_t ir_len;
     uint32_t ir_cap;
