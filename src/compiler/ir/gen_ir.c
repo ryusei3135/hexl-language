@@ -462,6 +462,20 @@ int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const NodeIdx 
                 break;
             case ScopeLabel:
                 break;
+            case AsmBegin:
+                if (gen_asm_begin(self, idx, start + len) < 0) {
+                    return -1;
+                }
+                break;
+            // `gen_asm_begin`でまとめて出力済み
+            case AsmOperand:
+                break;
+            case AsmEnd:
+                if (push_ssa_ir(&self->ssa, IRK_AsmEnd, IRT_I32, UINT32_MAX, 0, 0) < 0) {
+                    LOG_ERR("IR命令の追加に失敗しました");
+                    return -1;
+                }
+                break;
             case InlineAsm:
                 if (push_ssa_ir(&self->ssa, IRK_Asm, IRT_I32, UINT32_MAX,
                         nodes->left[stmt_idx], 0) < 0) {

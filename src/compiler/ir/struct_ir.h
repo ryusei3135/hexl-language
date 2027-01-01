@@ -38,6 +38,9 @@ int gen_not(struct IR*restrict self, const NodeIdx ty_idx, const NodeIdx node_id
 int gen_logical(struct IR*restrict self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx*restrict out_value);
 int gen_op_assign(struct IR* self, const NodeIdx name_idx, const NodeIdx op_idx);
 int gen_deref_op_assign(struct IR* self, const NodeIdx ptr_idx, const NodeIdx op_idx);
+// struct_ir.c
+// `scopes`の`begin`番目がAsmBegin。オペランドの値を用意して、IRK_AsmBeginとIRK_AsmOperandを出力する
+int gen_asm_begin(struct IR* self, const NodeIdx begin, const NodeIdx end);
 // gen_ir.c
 // inline変数の型ノード
 NodeIdx inline_var_ty(const uint32_t idx);

@@ -580,10 +580,30 @@ int assemble_label_bytecode(
     return x64_alu(self, XA_Sub, 8, x64_imm((int64_t)ir->right_idx[idx]), reg64(RSP));
 }
 
-// `emit_asmcode`側の`assemble_inline_asm_code`と同じ退避をして、1行を機械語にする
+static int encode_asm_line(struct AsmGen* self, const char* line) {
+    if (as_encode_line(self, line) == -1) {
+        LOG_ERR("inline asm を変換できません");
+        return -1;
+    }
+    return 0;
+}
+
+// `emit_asmcode`側の`assemble_inline_asm_code`と同じ内容を機械語にする
 static int assemble_inline_asm(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
-    const int first = idx == 0 || ir->kinds[idx - 1] != IRK_Asm;
-    const int last = idx + 1 >= ir->ir_len || ir->kinds[idx + 1] != IRK_Asm;
+    char line[64];
+    if (ir->kinds[idx] == IRK_AsmOperand) {
+        const int r = asm_operand_move(ir, idx, 0, line, sizeof(line));
+        return r != 0 ? (r > 0 ? 0 : -1) : encode_asm_line(self, line);
+    }
+    if (ir->kinds[idx] == IRK_Asm) {
+        char* expanded = asm_expand_line(ir, idx);
+        if (expanded == NULL) {
+            return -1;
+        }
+        const int r = encode_asm_line(self, expanded);
+        free(expanded);
+        return r;
+    }
     int saved[64];
     int saved_len = 0;
     for (int r = 0; r < reg_alloc.reg_room_len; r++) {
@@ -591,25 +611,31 @@ static int assemble_inline_asm(struct AsmGen*restrict self, const struct Instruc
             saved[saved_len++] = r;
         }
     }
-    if (first) {
+    if (ir->kinds[idx] == IRK_AsmBegin) {
         for (int i = 0; i < saved_len; i++) {
             TRY(x64_push(self, reg64(saved[i])));
         }
         if (saved_len % 2) {
             TRY(x64_alu(self, XA_Sub, 8, x64_imm(8), reg64(RSP)));
         }
+        return 0;
     }
-    if (as_encode_line(self, str_table_get(ir->left_idx[idx])) == -1) {
-        LOG_ERR("inline asm を変換できません");
-        return -1;
+    uint32_t begin = idx;
+    while (ir->kinds[begin] != IRK_AsmBegin) {
+        begin--;
     }
-    if (last) {
-        if (saved_len % 2) {
-            TRY(x64_alu(self, XA_Add, 8, x64_imm(8), reg64(RSP)));
+    for (uint32_t op = begin + 1; ir->kinds[op] == IRK_AsmOperand; op++) {
+        const int r = asm_operand_move(ir, op, 1, line, sizeof(line));
+        TRY(r);
+        if (r == 0) {
+            TRY(encode_asm_line(self, line));
         }
-        for (int i = saved_len; i-- > 0;) {
-            TRY(x64_pop(self, saved[i]));
-        }
+    }
+    if (saved_len % 2) {
+        TRY(x64_alu(self, XA_Add, 8, x64_imm(8), reg64(RSP)));
+    }
+    for (int i = saved_len; i-- > 0;) {
+        TRY(x64_pop(self, saved[i]));
     }
     return 0;
 }
@@ -641,6 +667,9 @@ int assemble_bytecode(struct AsmGen*restrict self, const struct Instructions*res
             return assemble_jmp(self, ir, idx);
         case IRK_Ret:
             return assemble_ret(self, ir, idx);
+        case IRK_AsmBegin:
+        case IRK_AsmOperand:
+        case IRK_AsmEnd:
         case IRK_Asm:
             return assemble_inline_asm(self, ir, idx);
         case IRK_Mem:

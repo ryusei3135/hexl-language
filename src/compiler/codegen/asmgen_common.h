@@ -35,6 +35,11 @@ int stack_offset(const struct Instructions* ir, const NodeIdx mem_idx);
 int find_stack_def(const struct Instructions* ir, const NodeIdx val);
 enum InstructionType value_type(const struct Instructions* ir, const NodeIdx val);
 
+// convert_asm.c
+int asm_operand_move(const struct Instructions* ir, const uint32_t operand,
+    const int store, char* out, const size_t cap);
+char* asm_expand_line(const struct Instructions* ir, const uint32_t idx);
+
 // assemble/emit_bytecode.c
 int assemble_start_bytecode(struct AsmGen* self);
 int assemble_label_bytecode(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx);

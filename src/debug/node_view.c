@@ -52,6 +52,9 @@ static const char* node_kind_name(enum NodeKind kind) {
         case OpAssign: return "op assign";
         case DerefOpAssign: return "deref op assign";
         case InlineAsm: return "inline asm";
+        case AsmBegin: return "asm begin";
+        case AsmEnd: return "asm end";
+        case AsmOperand: return "asm operand";
         case JmpCond: return "jmp cond";
         default: return "Unknown";
     }
@@ -88,6 +91,9 @@ static const char* instruction_kind_name(enum InstructionKind kind) {
         case IRK_Ge: return "ge";
         case IRK_Ne: return "ne";
         case IRK_Asm: return "asm";
+        case IRK_AsmBegin: return "asm begin";
+        case IRK_AsmEnd: return "asm end";
+        case IRK_AsmOperand: return "asm operand";
         case IRK_CmpFlags: return "cmp.flags";
         case IRK_AddFlags: return "add.flags";
         case IRK_MulFlags: return "mul.flags";

@@ -57,7 +57,13 @@ enum InstructionKind {
     IRK_AddFlags,
     IRK_MulFlags,
     // val=`enum JmpCc`, left=ラベルのid, right=スコープ
-    IRK_Jcc
+    IRK_Jcc,
+    // `asm {}`の始まりと終わり。レジスタの退避と、オペランドの書き戻し
+    IRK_AsmBegin,
+    IRK_AsmEnd,
+    // left=値を置いたスタックのbase, right=オペランド名 (str_table), type=値の型
+    // valが`ASM_IMM`なら即値で、leftは数値の文字列 (str_table)
+    IRK_AsmOperand
 };
 
 enum InstructionType {
@@ -72,6 +78,7 @@ enum InstructionType {
 
 
 #define IR_INDIRECT 0x80000000u
+#define ASM_IMM 0u
 
 struct Instructions {
     enum InstructionKind* kinds;

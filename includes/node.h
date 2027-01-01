@@ -92,6 +92,11 @@ enum NodeKind: char {
     Mod,
     // `name: asm { "..." }` の1行 left=行の文字列 (str_table)
     InlineAsm,
+    // `asm {}`の始まりと終わり
+    AsmBegin,
+    AsmEnd,
+    // `"%1" = name` left=オペランド名 (str_table), right=VarかNumLiteralのノード
+    AsmOperand,
     // `jmp.e a == b` の条件 left=式, right=`enum JmpCc` | JMP_AS_VALUE
     JmpCond,
 };

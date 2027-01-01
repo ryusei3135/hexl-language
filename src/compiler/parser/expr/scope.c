@@ -165,22 +165,76 @@ static void parse_prefix_op(struct Parser*restrict self, struct Scopes*restrict 
     append_op_assign(self, stmts, name, UINT32_MAX, op, one_literal(self));
 }
 
-// `asm { "..." "..." }` (current_tknは`asm`)。1行ごとにInlineAsmノードを追加する
+// `"%1"`のようなオペランドの名前なら1
+static int is_asm_operand_name(const char* s) {
+    if (s[0] != '%' || s[1] == '\0') {
+        return 0;
+    }
+    for (s++; *s != '\0'; s++) {
+        if (*s < '0' || *s > '9') {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+// `asm { "..." "%1" = name }` (current_tknは`asm`)。
+// AsmBegin、1行ごとのInlineAsmとオペランドごとのAsmOperand、AsmEndを追加する
 static void parse_inline_asm(struct Parser*restrict self, struct Scopes*restrict stmts) {
     advance_tkn(self);
     expect_tkn(self, TK_LBrace);
+    append(stmts, (NodeIdx)push_nodes(&self->nodes, AsmBegin, UINT32_MAX, UINT32_MAX));
     for (;;) {
         const struct Tkn* token = current_tkn(self);
         TryNullExit(token);
         if (token->kind == TK_RBrace) {
             advance_tkn(self);
+            append(stmts, (NodeIdx)push_nodes(&self->nodes, AsmEnd, UINT32_MAX, UINT32_MAX));
             return;
         }
         if (token->kind != TK_StrLiteral) {
             LOG_ERR("`asm{}`の中には文字列だけを書けます %s", TK_NAME[token->kind]);
             exit(1);
         }
-        append(stmts, (NodeIdx)push_nodes(&self->nodes, InlineAsm, (NodeIdx)token->val_idx, UINT32_MAX));
+        const NodeIdx text = (NodeIdx)token->val_idx;
+        advance_tkn(self);
+        token = current_tkn(self);
+        TryNullExit(token);
+        if (token->kind != TK_Equal) {
+            append(stmts, (NodeIdx)push_nodes(&self->nodes, InlineAsm, text, UINT32_MAX));
+            continue;
+        }
+        if (!is_asm_operand_name(str_table_get(text))) {
+            LOG_ERR("オペランドの名前は`%%1`のように`%%`と数字で書きます: %s", str_table_get(text));
+            exit(1);
+        }
+        advance_tkn(self);
+        token = current_tkn(self);
+        TryNullExit(token);
+        const int negative = token->kind == TK_Minus;
+        if (negative) {
+            advance_tkn(self);
+            token = current_tkn(self);
+            TryNullExit(token);
+        }
+        if (token->kind != TK_NumLiteral && (negative || token->kind != TK_Ident)) {
+            LOG_ERR("`%s =`の右には変数名か数値を書きます", str_table_get(text));
+            exit(1);
+        }
+        NodeIdx value = (NodeIdx)token->val_idx;
+        if (negative) {
+            char digits[32];
+            const int n = snprintf(digits, sizeof(digits), "-%s", str_table_get(value));
+            const int str = n < (int)sizeof(digits) ? push_str_table(digits, (uint32_t)n) : -1;
+            if (str < 0) {
+                LOG_ERR("数値が長すぎます");
+                exit(1);
+            }
+            value = (NodeIdx)str;
+        }
+        const NodeIdx var = (NodeIdx)push_nodes(&self->nodes,
+            token->kind == TK_Ident ? Var : NumLiteral, value, UINT32_MAX);
+        append(stmts, (NodeIdx)push_nodes(&self->nodes, AsmOperand, text, var));
         advance_tkn(self);
     }
 }
