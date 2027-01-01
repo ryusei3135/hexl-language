@@ -24,6 +24,9 @@
 // VarTableの`var_struct`がこの値ならinline変数。`var_def_idx`は`inline_vars`の番号
 #define VAR_INLINE (-2)
 
+extern struct InlineVar* inline_vars;
+extern uint32_t inline_vars_len;
+
 // inline変数の式と、定義した時点で見えていた変数
 struct InlineVar {
     NodeIdx ty_idx;
@@ -31,11 +34,6 @@ struct InlineVar {
     struct VarTable scope;
 };
 
-static struct InlineVar* inline_vars = NULL;
-static uint32_t inline_vars_len = 0;
-
-uint32_t label_scope = 0;
-uint32_t label_scope_count = 0;
 
 int resolve_def_all_var(
     struct IR*restrict self, 

@@ -1,6 +1,12 @@
 #include "gen_ir.h"
 
 
+struct InlineVar* inline_vars = NULL;
+uint32_t inline_vars_len = 0;
+
+uint32_t label_scope = 0;
+uint32_t label_scope_count = 0;
+
 // 型が`mut:`なら1。`inner`には`mut:`を外した型を入れる
 static int is_mut_ty(const struct Nodes*restrict n, const NodeIdx ty_idx, NodeIdx*restrict inner) {
     if (n->kind[ty_idx] != ModifierTy || n->right[ty_idx] == UINT32_MAX ||
@@ -146,10 +152,20 @@ int resolve_def_all_var(
     const int is_ret = nodes->kind[ty_idx] == RetTy;
     // `[型]` は式を中の型で計算し、最後の値だけをスタックに置く
     NodeIdx value_ty_idx = is_ret ? ret_ty_idx : ty_idx;
-    const int is_stack = nodes->kind[value_ty_idx] == MemStack;
-    if (is_stack) {
-        value_ty_idx = nodes->left[value_ty_idx];
+    int is_stack = 0;
+
+    switch (nodes->kind[value_ty_idx]) {
+        case MemStack:
+            value_ty_idx = nodes->left[value_ty_idx];
+            is_stack = 1;
+            break;
+        case MemStatic:
+            LOG_ERR("スタックに置く変数の型が不正です");
+            return -1;
+        default:
+            break;
     }
+
     value_ty_idx = subst_ty(self, value_ty_idx);
     // `ret`でポインタを返す場合
     const uint32_t ret_ptr = is_ret ? ptr_ty_of(self, value_ty_idx) : 0;

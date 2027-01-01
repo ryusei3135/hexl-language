@@ -2,13 +2,6 @@
 *  パーサーで作ったノードをssaに変換するメインのコード
 */
 
-#include "ir.h"
-#include "ssa.h"
-#include "asmgen.h"
-
-#include "def_tables/def_tables.h"
-#include "mem_store/mem_store.h"
-#include "struct_ir.h"
 #include "gen_ir/gen_ir.h"
 
 
