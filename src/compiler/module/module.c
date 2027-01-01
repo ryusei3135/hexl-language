@@ -113,15 +113,17 @@ static int std_dir(char out[PATH_MAX]) {
 static int load_file(struct Loader* loader, const char* path, const char* prefix);
 
 // `use`の先のファイルを読んで、`sources`の番号を返す
-static int load_use(struct Loader* loader, const struct Use* use) {
+// `from_std`は`use`を書いたファイルが標準ライブラリなら1
+static int load_use(struct Loader* loader, const struct Use* use, const int from_std) {
     char path[PATH_MAX];
     char prefix[256] = "";
     size_t path_len = 0;
     size_t prefix_len = 0;
     int first = 0;
-    const int is_std = is_word(use->segments[0], "std");
-    if (is_std) {
-        if (use->segments_len < 2) {
+    const int names_std = is_word(use->segments[0], "std");
+    // 標準ライブラリの中の`use`は、利用者のファイルではなく`std`の中を指す
+    if (names_std || from_std) {
+        if (names_std && use->segments_len < 2) {
             diag_error_at(use->span, "`use.std`の後にはファイル名が必要です");
             return -1;
         }
@@ -130,7 +132,7 @@ static int load_use(struct Loader* loader, const struct Use* use) {
             return -1;
         }
         prefix_len = (size_t)snprintf(prefix, sizeof(prefix), "std__");
-        first = 1;
+        first = names_std;
     } else {
         snprintf(path, sizeof(path), "%s", loader->root_dir);
     }
@@ -311,7 +313,8 @@ static int load_file(struct Loader* loader, const char* path, const char* prefix
     // 生成し終わっていないファイルを指す`use`(循環)は、読み込み済みとして扱う
     for (int u = 0; u < source->uses_len; u++) {
         loader->has_use = 1;
-        source->uses[u].target = load_use(loader, &source->uses[u]);
+        source->uses[u].target = load_use(loader, &source->uses[u],
+            strncmp(source->prefix, "std__", 5) == 0);
         if (source->uses[u].target < 0) {
             return -1;
         }
