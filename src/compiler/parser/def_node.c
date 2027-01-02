@@ -239,6 +239,46 @@ static void expect_kind(struct Parser* self, const enum TknKind kind) {
     advance_tkn(self);
 }
 
+// `ty`が今の構造体へのポインタ(`Self*`)なら指している型、違えば UINT32_MAX
+static NodeIdx self_ptr_base(const struct Parser* self, const NodeIdx ty) {
+    if (self->nodes.kind[ty] != Ptr || self->nodes.right[ty] != 1) {
+        return UINT32_MAX;
+    }
+    const NodeIdx base = self->nodes.left[ty];
+    const enum NodeKind kind = self->nodes.kind[base];
+    if ((kind != TyName && kind != GenericTy) ||
+        strcmp(str_table_get(self->nodes.left[base]), str_table_get(self->self_name)) != 0) {
+        return UINT32_MAX;
+    }
+    return base;
+}
+
+// 戻り値の`Self*`は「`self`自身を返す」。型は構造体にして、目印の修飾で包む
+// `inline:`などの修飾の中にあるポインタも置き換える
+static NodeIdx lower_self_ret(struct Parser* self, const NodeIdx ty, const NodeIdx params,
+    const NodeIdx name) {
+    if (self->nodes.kind[ty] == ModifierTy) {
+        const NodeIdx inner = lower_self_ret(self, self->nodes.left[ty], params, name);
+        self->nodes.left[ty] = inner;
+        return ty;
+    }
+    const NodeIdx base = self_ptr_base(self, ty);
+    if (base == UINT32_MAX) {
+        return ty;
+    }
+    NodeIdx first = params;
+    while (self->nodes.kind[first] == ParamBranch) {
+        first = self->nodes.left[first];
+    }
+    if (self->nodes.kind[first] != Param ||
+        self->nodes.kind[self->nodes.right[first]] != NullTy) {
+        LOG_ERR("`Self*`を返せるのは`self`を取るメソッドだけです: %s", str_table_get(name));
+        exit(1);
+    }
+    const int mark = push_str_table("*self", 5);
+    return (NodeIdx)push_nodes(&self->nodes, ModifierTy, base, (NodeIdx)mark);
+}
+
 // メソッドの引数。第1引数だけは型を省略でき、自分自身のポインタになる(型はNullTy)
 static NodeIdx parse_method_params(struct Parser* self) {
     expect_kind(self, TK_LParen);
@@ -265,10 +305,21 @@ static NodeIdx parse_method_params(struct Parser* self) {
         if (current_tkn(self) != NULL && GET_TKN_KIND(self) == TK_Colon) {
             advance_tkn(self);
             ty = parse_value_ty_node(self);
+        } else if (count == 0 && current_tkn(self) != NULL && GET_TKN_KIND(self) == TK_Ident) {
+            // `self Self*` は `:` を省略できる
+            ty = parse_value_ty_node(self);
         } else if (count == 0) {
             ty = (NodeIdx)push_nodes(&self->nodes, NullTy, 0, 0);
         } else {
             LOG_ERR("型を省略できるのは第1引数だけです: %s", str_table_get(name));
+            exit(1);
+        }
+        // `self: Self*` は型を省略した`self`と同じ
+        if (count == 0 && self_ptr_base(self, ty) != UINT32_MAX) {
+            ty = (NodeIdx)push_nodes(&self->nodes, NullTy, 0, 0);
+        } else if (count == 0 && strcmp(str_table_get(name), "self") == 0 &&
+            self->nodes.kind[ty] != NullTy) {
+            LOG_ERR("`self`の型は`Self*`だけです");
             exit(1);
         }
         const int param = push_nodes(&self->nodes, Param, name, ty);
@@ -319,6 +370,11 @@ static void parse_generic_params(struct Parser*restrict self, struct Scopes*rest
 
 // `name: struct { ... }` か `name: <T, ..>struct { ... }` (current_tknは`<`か`{`)
 static void parse_struct(struct Parser* self, const NodeIdx struct_name) {
+    if (strcmp(str_table_get(struct_name), "Self") == 0) {
+        LOG_ERR("`Self`は構造体の名前に使えません");
+        exit(1);
+    }
+    self->self_name = struct_name;
     const int struct_idx = make_new_struct(&self->struct_nodes, struct_name);
 
     if (struct_idx < 0) {
@@ -401,6 +457,7 @@ static void parse_struct(struct Parser* self, const NodeIdx struct_name) {
         const NodeIdx params = GET_TKN_KIND(self) == TK_LParen
             ? parse_method_params(self) : make_null_param_node(self);
         reject_inner_inline(self, skip_head_inline(self, ty), name);
+        ty = lower_self_ret(self, ty, params, name);
         ty = parse_modifiers(self, ty);
         if (is_pub) {
             ty = (NodeIdx)push_nodes(&self->nodes, PubTy, ty, UINT32_MAX);
@@ -411,6 +468,7 @@ static void parse_struct(struct Parser* self, const NodeIdx struct_name) {
     
     make_struct_padding(self, struct_idx);
     self->generics = NULL;
+    self->self_name = UINT32_MAX;
     del_scopes(&generics);
 }
 

@@ -3,32 +3,65 @@
 
 #include "mem_store/mem_store.h"
 
+// 型の名前の一覧。同じ型に複数の名前があるときは、先の名前を表示に使う
+static const struct {
+    const char* name;
+    enum InstructionType ty;
+} scalar_types[] = {
+    {"char", IRT_I8},
+    {"i16", IRT_I16},
+    {"u16", IRT_U16},
+    {"int", IRT_I32},
+    {"uint", IRT_U32},
+    {"i64", IRT_I64},
+    {"u64", IRT_U64},
+    // x86-64なので、ポインタと同じ64bit
+    {"isize", IRT_I64},
+    {"usize", IRT_U64},
+};
+
+int find_scalar_ty(const char* name, enum InstructionType* out_ty) {
+    for (size_t i = 0; i < sizeof(scalar_types) / sizeof(scalar_types[0]); i++) {
+        if (strcmp(name, scalar_types[i].name) == 0) {
+            *out_ty = scalar_types[i].ty;
+            return 0;
+        }
+    }
+    return -1;
+}
+
+const char* scalar_ty_name(const enum InstructionType ty) {
+    for (size_t i = 0; i < sizeof(scalar_types) / sizeof(scalar_types[0]); i++) {
+        if (scalar_types[i].ty == ty) {
+            return scalar_types[i].name;
+        }
+    }
+    return "int";
+}
+
+int is_unsigned_ty(const enum InstructionType ty) {
+    return ty == IRT_U16 || ty == IRT_U32 || ty == IRT_U64;
+}
+
+uint32_t scalar_ty_size(const char* name) {
+    enum InstructionType ty;
+    if (find_scalar_ty(name, &ty) == -1) {
+        return 0;
+    }
+    return (uint32_t)resolve_ty_byte(resolve_ty_opsize(ty));
+}
+
+int64_t parse_literal(const char* text) {
+    return text[0] == '-' ? (int64_t)strtoll(text, NULL, 10) : (int64_t)strtoull(text, NULL, 10);
+}
+
 int resolve_ty_name(const NodeIdx ty_idx, enum InstructionType* out_ty) {
     const char* ty_name = str_table_get(ty_idx);
 
     if (ty_name == NULL || out_ty == NULL) {
         return -1;
     }
-    if (strcmp(ty_name, "char") == 0) {
-        *out_ty = IRT_I8;
-        return 0;
-    }
-    if (strcmp(ty_name, "int") == 0) {
-        *out_ty = IRT_I32;
-        return 0;
-    }
-    if (strcmp(ty_name, "i64") == 0) {
-        *out_ty = IRT_I64;
-        return 0;
-    }
-
-    if (strcmp(ty_name, "u64") == 0) {
-        *out_ty = IRT_U64;
-        return 0;
-    }
-
-    if (strcmp(ty_name, "uint") == 0) {
-        *out_ty = IRT_U32;
+    if (find_scalar_ty(ty_name, out_ty) == 0) {
         return 0;
     }
 
@@ -56,6 +89,8 @@ int resolve_ty_byte(const enum OpSize s) {
 enum OpSize resolve_ty_opsize(const enum InstructionType ty) {
     switch (ty) {
         case IRT_I8: return DB;
+        case IRT_I16: return DW;
+        case IRT_U16: return DW;
         case IRT_I32: return DD;
         case IRT_I64: return DQ;
         case IRT_U32: return DD;
@@ -103,6 +138,18 @@ NodeIdx gen_calcul_ir_node(
             enum InstructionType var_ty_kind;
             if (resolve_ty_name(ty_str_idx, &var_ty_kind) == -1) {
                 return UINT32_MAX;
+            }
+
+            // 16bitの型は、範囲を超える数値を黙って切り捨てない
+            if (k == IRK_Mov && (var_ty_kind == IRT_I16 || var_ty_kind == IRT_U16)) {
+                const int64_t v = parse_literal(str_table_get(left));
+                const int64_t min = var_ty_kind == IRT_I16 ? INT16_MIN : 0;
+                const int64_t max = var_ty_kind == IRT_I16 ? INT16_MAX : UINT16_MAX;
+                if (v < min || v > max) {
+                    LOG_ERR("%sの範囲を超える数値です: %s",
+                        scalar_ty_name(var_ty_kind), str_table_get(left));
+                    return UINT32_MAX;
+                }
             }
 
             if (self->val_idx_count == UINT32_MAX) {

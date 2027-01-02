@@ -108,6 +108,10 @@ static const char* instruction_type_name(enum InstructionType type) {
     switch (type) {
         case IRT_I8: return "char";
         case IRT_I64: return "i64";
+        case IRT_I16: return "i16";
+        case IRT_U16: return "u16";
+        case IRT_U32: return "u32";
+        case IRT_U64: return "u64";
         case IRT_I32: return "i32";
         case IRT_STACK: return "[stack]";
         case IRT_STATIC: return "[static]";

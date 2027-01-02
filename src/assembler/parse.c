@@ -93,9 +93,9 @@ static int read_reg(struct Cursor* c, struct X64Opnd* out) {
     if (!accept(c, AT_Percent) || !peek_is(c, AT_Ident)) {
         return ERR(c, "レジスタが必要です");
     }
-    static const int bytes[] = {[DB] = 1, [DD] = 4, [DQ] = 8};
-    static const enum OpSize sizes[] = {DB, DD, DQ};
-    for (int s = 0; s < 3; s++) {
+    static const int bytes[] = {[DB] = 1, [DW] = 2, [DD] = 4, [DQ] = 8};
+    static const enum OpSize sizes[] = {DB, DW, DD, DQ};
+    for (int s = 0; s < 4; s++) {
         for (int r = 0; r < 16; r++) {
             if (strcmp(text(c), x64_register_map[sizes[s]][r]) == 0) {
                 c->pos++;

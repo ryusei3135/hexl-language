@@ -81,6 +81,17 @@ static inline NodeIdx parse_normal_ty_node(
     return UINT32_MAX;
 }
 
+NodeIdx resolve_self_name(const struct Parser* self, const NodeIdx name) {
+    if (strcmp(str_table_get(name), "Self") != 0) {
+        return name;
+    }
+    if (self->self_name == UINT32_MAX) {
+        LOG_ERR("`Self`は`struct`の中でだけ使えます");
+        exit(1);
+    }
+    return self->self_name;
+}
+
 NodeIdx parse_value_ty_node(struct Parser* self) {
     const NodeIdx ty_idx = parse_ty_node(self);
     if (self->nodes.kind[ty_idx] == RetTy) {
@@ -149,6 +160,8 @@ NodeIdx parse_ty_node(struct Parser* self) {
             LOG_ERR("このトークンは型のノードに使えません %s", TK_NAME[now_tkn->kind]);
             exit(1);
     }
+
+    ty_name_idx = (int)resolve_self_name(self, (NodeIdx)ty_name_idx);
 
     // 構造体のジェネリックと同じ名前なら、そのノードを参照する
     int base_ty_idx = -1;

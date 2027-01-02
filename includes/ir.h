@@ -33,6 +33,8 @@ struct IR {
     uint32_t count_stack_size;
     // 構造体を返す関数の、構造体の番号(なければ -1)と戻り値の書き込み先
     int ret_struct;
+    // 生成中のメソッドが`Self*`を返すなら`self`の場所、違えば UINT32_MAX
+    uint32_t self_ref_base;
     uint32_t sret_slot;
 
     // 静的領域に割り当てたバイト数
@@ -64,6 +66,14 @@ int get_stack_frame_idx(struct Instructions* self, const enum OpSize new_size);
 
 // resolve_ty.c
 int resolve_ty_byte(const enum OpSize s);
+// 型の名前から型を調べる。整数の型でなければ -1
+int find_scalar_ty(const char* name, enum InstructionType* out_ty);
+const char* scalar_ty_name(const enum InstructionType ty);
+int is_unsigned_ty(const enum InstructionType ty);
+// 型の名前のバイトサイズ。整数の型でなければ 0
+uint32_t scalar_ty_size(const char* name);
+// 数値リテラルを読む。`i64`を超える正の数は、同じビット列の値になる
+int64_t parse_literal(const char* text);
 enum OpSize resolve_ty_opsize(const enum InstructionType ty);
 NodeIdx gen_calcul_ir_node(
     struct IR* self, 

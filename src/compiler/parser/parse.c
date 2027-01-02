@@ -13,6 +13,7 @@ int init_parser(struct Parser* self, const struct Tkn* tkns, const size_t tkns_l
 
     self->idx = 0;
     self->generics = NULL;
+    self->self_name = UINT32_MAX;
     if (init_scopes(&self->scopes) == ErrMemAllocFailed) {
         return ErrMemAllocFailed;
     }

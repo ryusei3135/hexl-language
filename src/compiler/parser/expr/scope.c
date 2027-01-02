@@ -277,7 +277,23 @@ static void parse_item_body(struct Parser*restrict self, struct Scopes*restrict 
         LOG_ERR("対応していないトークン %s", TK_NAME[token->kind]);
         exit(1);
     }
-    const NodeIdx name_idx = token->val_idx;
+    NodeIdx name_idx = token->val_idx;
+
+    // `ret self` は `_: ret self` と同じ
+    const struct Tkn* ret_value = peek_tkn(self);
+    if (!top && ret_value != NULL && ret_value->kind == TK_Ident &&
+        strcmp(str_table_get(name_idx), "ret") == 0 &&
+        strcmp(str_table_get(ret_value->val_idx), "self") == 0) {
+        advance_tkn(self);
+        const int unused = push_str_table("_", 1);
+        const NodeIdx ret_ty = (NodeIdx)push_nodes(&self->nodes, RetTy, 0, 0);
+        append_def(self, stmts, (NodeIdx)unused, ret_ty, parse_expr(self));
+        return;
+    }
+    // `Self::func()`
+    if (strcmp(str_table_get(name_idx), "Self") == 0) {
+        name_idx = resolve_self_name(self, name_idx);
+    }
 
     // `S::if(..) {..}: else {..}`
     if (!top && is_chain_call(self)) {

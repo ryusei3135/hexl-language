@@ -124,6 +124,17 @@ static int check_jmps(const struct IR* self, const uint32_t start) {
     return 0;
 }
 
+int is_self_ref_ty(const struct Nodes* n, NodeIdx ty_idx) {
+    while (n->kind[ty_idx] == PubTy || n->kind[ty_idx] == ModifierTy) {
+        if (n->kind[ty_idx] == ModifierTy && n->right[ty_idx] != UINT32_MAX &&
+            strcmp(str_table_get(n->right[ty_idx]), "*self") == 0) {
+            return 1;
+        }
+        ty_idx = n->left[ty_idx];
+    }
+    return 0;
+}
+
 int is_inline_ty(const struct Nodes*restrict n, NodeIdx ty_idx, NodeIdx*restrict inner) {
     int found = 0;
     while (n->kind[ty_idx] == PubTy || n->kind[ty_idx] == ModifierTy) {
@@ -485,6 +496,9 @@ static int gen_func(struct IR* self, const uint32_t i, const NodeIdx symbol_idx)
         (self->var_table->var_def_idx[0] & IR_INDIRECT)) {
         self_base = self->var_table->var_def_idx[0];
     }
+
+    self->self_ref_base = is_self_ref_ty(self->nodes, self->func_nodes->ret_ty_idx[i])
+        ? self_base : UINT32_MAX;
 
     if (gen_scope_expr(self, self->func_nodes->body_start[i], result) < 0) {
         return -1;

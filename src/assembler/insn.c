@@ -20,6 +20,7 @@ enum Form {
     /* ここまではサイズの接尾辞をつけられる */
     F_Movsx,    /* arg: 元のサイズ */
     F_Movzbl,
+    F_Movzwq,
     F_Setcc,    /* arg: enum X64Cond */
     F_Movabs,
     F_SignExt,  /* arg: サイズ */
@@ -54,7 +55,8 @@ static int find_mnemonic(const char* name, struct Mnemonic* out) {
         {"not", F_Unary, XU_Not}, {"neg", F_Unary, XU_Neg}, {"mul", F_Unary, XU_Mul},
         {"idiv", F_Unary, XU_Idiv},
         {"lea", F_Lea, 0}, {"push", F_Push, 0}, {"pop", F_Pop, 0},
-        {"movsbq", F_Movsx, 1}, {"movslq", F_Movsx, 4},
+        {"movsbq", F_Movsx, 1}, {"movslq", F_Movsx, 4}, {"movswq", F_Movsx, 2},
+        {"movzwq", F_Movzwq, 0},
         {"movabsq", F_Movabs, 0},
         {"movzbl", F_Movzbl, 0},
         {"sal", F_Shift, XS_Shl}, {"shl", F_Shift, XS_Shl}, {"shr", F_Shift, XS_Shr}, {"sar", F_Shift, XS_Sar},
@@ -62,6 +64,7 @@ static int find_mnemonic(const char* name, struct Mnemonic* out) {
         {"setl", F_Setcc, XC_L}, {"setge", F_Setcc, XC_GE}, {"setle", F_Setcc, XC_LE}, {"setg", F_Setcc, XC_G},
         {"setb", F_Setcc, XC_B}, {"setae", F_Setcc, XC_AE}, {"setbe", F_Setcc, XC_BE}, {"seta", F_Setcc, XC_A},
         {"cqo", F_SignExt, 8}, {"cqto", F_SignExt, 8}, {"cdq", F_SignExt, 4}, {"cltd", F_SignExt, 4},
+        {"cwd", F_SignExt, 2}, {"cwtd", F_SignExt, 2},
         {"jmp", F_Jmp, 0}, {"call", F_Call, 0}, {"callq", F_Call, 0},
         {"leave", F_Leave, 0}, {"leaveq", F_Leave, 0}, {"retq", F_Ret, 0},
         {"syscall", F_Syscall, 0}, {"nop", F_Nop, 0},
@@ -99,11 +102,12 @@ static int split_mnemonic(const char* name, struct Mnemonic* out, int* size) {
     enum InstructionType ty;
     switch (name[len - 1]) {
         case 'b': ty = IRT_I8; break;
+        case 'w': ty = IRT_I16; break;
         case 'l': ty = IRT_I32; break;
         case 'q': ty = IRT_I64; break;
         default: return 0;
     }
-    *size = ty == IRT_I8 ? 1 : ty == IRT_I32 ? 4 : 8;
+    *size = ty == IRT_I8 ? 1 : ty == IRT_I16 ? 2 : ty == IRT_I32 ? 4 : 8;
     memcpy(base, name, len - 1);
     base[len - 1] = '\0';
     return find_mnemonic(base, out) && out->form < F_Movsx;
@@ -114,6 +118,8 @@ static int fix_imm(const struct Assembler* as, struct X64Opnd* opnd, const int s
     const int64_t v = opnd->imm;
     if (size == 1 && v >= INT8_MIN && v <= UINT8_MAX) {
         opnd->imm = (int8_t)(uint8_t)v;
+    } else if (size == 2 && v >= INT16_MIN && v <= UINT16_MAX) {
+        opnd->imm = (int16_t)(uint16_t)v;
     } else if (size == 4 && v >= INT32_MIN && v <= UINT32_MAX) {
         opnd->imm = (int32_t)(uint32_t)v;
     } else if (size != 8) {
@@ -148,7 +154,7 @@ static int branch(struct Assembler* as, const struct Mnemonic* m, const struct A
 static int operand_count_ok(const enum Form form, const int n) {
     switch (form) {
         case F_Mov: case F_Alu: case F_Test: case F_Lea: case F_Movsx: case F_Movabs:
-        case F_Movzbl: case F_Shift:
+        case F_Movzbl: case F_Movzwq: case F_Shift:
             return n == 2;
         case F_Unary: case F_Imul:
             return n == 1 || n == 2;
@@ -208,6 +214,11 @@ static int encode(struct Assembler* as, const struct Mnemonic* m, int size,
                 break;
             }
             return x64_movzx8(gen, src.reg, dst.reg);
+        case F_Movzwq:
+            if (dst.kind != XO_Reg || dst.size != 8) {
+                break;
+            }
+            return x64_movzx16(gen, src, dst.reg);
         case F_Setcc:
             if (src.kind != XO_Reg || src.size != 1) {
                 break;
@@ -247,7 +258,7 @@ static int encode(struct Assembler* as, const struct Mnemonic* m, int size,
     if (size == 0) {
         if (dst.kind == XO_Reg) size = dst.size;
         else if (src.kind == XO_Reg) size = src.size;
-        else return as_error(as, line, "サイズが決まりません。接尾辞(b, l, q)をつけてください");
+        else return as_error(as, line, "サイズが決まりません。接尾辞(b, w, l, q)をつけてください");
     }
     if (n == 2 && src.kind == XO_Imm && fix_imm(as, &src, size, line) == -1) {
         return -1;
@@ -307,7 +318,8 @@ int as_instruction(struct Assembler* as, const char* mnemonic,
                 .pos = fixup->disp_pos,
                 .sym = (uint32_t)sym,
                 .type = AS_R_X86_64_PC32,
-                .addend = opnds[i].addend - 4}) < 0) {
+                // RIPは次の命令を指すので、後ろに即値があればその分も引く
+                .addend = opnds[i].addend - (int)(fixup->next_pos - fixup->disp_pos)}) < 0) {
             return -1;
         }
         as->gen.static_fixup_len = static_fixup_start;

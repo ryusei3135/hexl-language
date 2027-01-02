@@ -1,3 +1,4 @@
+#include "ir.h"
 #include "node_mem.h"
 
 
@@ -131,14 +132,12 @@ int add_struct_field(struct Parser* self, const NodeIdx struct_idx, const NodeId
     uint32_t size = 0;
     if (self->nodes.kind[ty] == TyName) {
         const char* t = str_table_get(self->nodes.left[ty]);
-        if (strcmp(t, "char") == 0) size = 1;
-        if (strcmp(t, "int") == 0) size = 4;
-        if (strcmp(t, "i64") == 0) size = 8;
+        size = scalar_ty_size(t);
     }
     // ジェネリックの型は、型が決まるまでサイズもオフセットも決まらない(どちらも0)
     const int is_generic = self->nodes.kind[ty] == Generic;
     if (size == 0 && !is_generic) {
-        LOG_ERR("フィールドの型はchar, int, i64だけです: %s", str_table_get(name));
+        LOG_ERR("フィールドの型は整数の型だけです: %s", str_table_get(name));
         exit(1);
     }
     for (uint32_t i = 0; i < struct_node->field_len[struct_idx]; i++) {

@@ -109,12 +109,14 @@ static NodeIdx parse_expr_val(struct Parser* self) {
 
     switch (token->kind) {
         case TK_Ident: {
-            const int val_idx = token->val_idx;
+            int val_idx = token->val_idx;
             next_tkn(self);
             if (val_idx < 0) {
                 LOG_ERR("識別子の値がありません");
                 return UINT32_MAX;
             }
+            // `Self::func()` `Self<int> {}`
+            val_idx = (int)resolve_self_name(self, (NodeIdx)val_idx);
             // 連結のメンバーを展開中なら、引数は呼び出し元の式に置き換える
             const NodeIdx arg = chain_arg((NodeIdx)val_idx);
             if (arg != UINT32_MAX) {

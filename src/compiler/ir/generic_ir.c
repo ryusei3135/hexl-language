@@ -47,12 +47,10 @@ uint32_t struct_generic_len(const struct IR* self, const int struct_idx) {
 // 型引数に使える型のバイトサイズ
 static uint32_t arg_size(const struct IR* self, const NodeIdx ty_idx) {
     if (self->nodes->kind[ty_idx] == TyName) {
-        const char* t = str_table_get(self->nodes->left[ty_idx]);
-        if (strcmp(t, "char") == 0) return 1;
-        if (strcmp(t, "int") == 0) return 4;
-        if (strcmp(t, "i64") == 0) return 8;
+        const uint32_t size = scalar_ty_size(str_table_get(self->nodes->left[ty_idx]));
+        if (size != 0) return size;
     }
-    FAIL("型引数はchar, int, i64だけです");
+    FAIL("型引数は整数の型(char, i16, u16, int, uint, i64, u64, isize, usize)だけです");
 }
 
 static struct Instance* new_instance(struct IR* self) {

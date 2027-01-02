@@ -67,13 +67,15 @@ struct X64Opnd x64_rip_mem(const int32_t target_off);
 struct X64Opnd x64_imm(const int64_t imm);
 
 // 以下の関数は成功なら0、失敗なら-1
-// `size`は1, 4, 8
+// `size`は1, 2, 4, 8
 int x64_mov(struct AsmGen* self, const int size, const struct X64Opnd src, const struct X64Opnd dst);
-// `src_size`(1か4)の値を64bitに符号拡張して`dst`レジスタに入れる
+// `src_size`(1, 2, 4)の値を64bitに符号拡張して`dst`レジスタに入れる
 int x64_movsx64(struct AsmGen* self, const int src_size, const struct X64Opnd src, const int dst);
 // `dst = dst op src`。即値は32bitに収まること
 int x64_alu(struct AsmGen* self, const enum X64Alu op, const int size,
     const struct X64Opnd src, const struct X64Opnd dst);
+// 16bitの値をゼロ拡張して、64bitの`dst`に入れる
+int x64_movzx16(struct AsmGen* self, const struct X64Opnd src, const int dst);
 int x64_idiv(struct AsmGen* self, const int size, const int reg);
 int x64_unary(struct AsmGen* self, const enum X64Unary op, const int size, const struct X64Opnd rm);
 // `src`はレジスタか即値
@@ -86,7 +88,7 @@ int x64_shift_cl(struct AsmGen* self, const enum X64Shift op, const int size, co
 int x64_setcc(struct AsmGen* self, const enum X64Cond cond, const int reg);
 // `src`の下位8bitをゼロ拡張して、32bitの`dst`に入れる
 int x64_movzx8(struct AsmGen* self, const int src, const int dst);
-// cqo (size 8) か cdq (size 4)
+// cqo (size 8), cdq (size 4), cwd (size 2)
 int x64_sign_extend_rax(struct AsmGen* self, const int size);
 int x64_push(struct AsmGen* self, const struct X64Opnd src);
 int x64_pop(struct AsmGen* self, const int reg);

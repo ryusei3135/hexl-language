@@ -54,6 +54,8 @@ void gen_self_return(struct IR* self, const uint32_t self_base);
 
 // gen_ir.c
 // 型が`inline:`なら1。`inner`がNULLでなければ`inline:`を外した型を入れる
+// 戻り値の型が`Self*`なら1
+int is_self_ref_ty(const struct Nodes* n, NodeIdx ty_idx);
 int is_inline_ty(const struct Nodes*restrict n, NodeIdx ty_idx, NodeIdx*restrict inner);
 int gen_scope_expr(struct IR* self, const NodeIdx scope_node_idx, const NodeIdx ret_ty_idx);
 

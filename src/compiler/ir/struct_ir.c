@@ -40,9 +40,8 @@ static enum InstructionType scalar_ty(const struct IR* self, NodeIdx ty_idx) {
     ty_idx = value_ty(self, ty_idx);
     enum InstructionType ty;
     if (self->nodes->kind[ty_idx] != TyName ||
-        resolve_ty_name(self->nodes->left[ty_idx], &ty) == -1 ||
-        (ty != IRT_I8 && ty != IRT_I32 && ty != IRT_I64)) {
-        FAIL("ここで使える型はchar, int, i64です");
+        resolve_ty_name(self->nodes->left[ty_idx], &ty) == -1) {
+        FAIL("ここで使える型は整数の型だけです");
     }
     return ty;
 }
@@ -101,7 +100,7 @@ static NodeIdx gen_scalar_or_ptr(struct IR* self, const enum InstructionType bas
         gen_ptr_value(self, PTR_TY(base, depth), expr, &value);
         return value;
     }
-    const char* ty_name = base == IRT_I8 ? "char" : base == IRT_I64 ? "i64" : "int";
+    const char* ty_name = scalar_ty_name(base);
     const int name = push_str_table(ty_name, (uint32_t)strlen(ty_name));
     const int ty_idx = name < 0 ? -1 : push_nodes(self->nodes, TyName, (NodeIdx)name, UINT32_MAX);
     if (ty_idx < 0) {
@@ -413,8 +412,10 @@ static struct Callee find_callee(struct IR* self, const NodeIdx call_idx, const 
         if (!c.has_self && !is_path) {
             FAIL("%s は`%s::%s()`で呼んでください", name, struct_name(self, template_idx), method);
         }
+        // `Self*`は`ret self`を書いても、呼び出した側のオブジェクトを返す
         c.returns_self = c.has_self && c.ret_struct == c.self_def &&
-            !has_ret(self, self->func_nodes->body_start[i]);
+            (is_self_ref_ty(n, self->func_nodes->ret_ty_idx[i]) ||
+             !has_ret(self, self->func_nodes->body_start[i]));
         return c;
     }
     FAIL("メソッドがありません: %s", name);
@@ -458,6 +459,9 @@ static NodeIdx gen_inline_call(struct IR*restrict self, const struct Callee*rest
     const int caller_instance = self->instance;
     const int caller_ret_struct = self->ret_struct;
     const uint32_t caller_label_scope = label_scope;
+    const uint32_t caller_self_ref = self->self_ref_base;
+    self->self_ref_base = is_self_ref_ty(n, self->func_nodes->ret_ty_idx[c->func_idx])
+        ? c->self_base : UINT32_MAX;
     label_scope = label_scope_count++;
     self->var_table = &vars;
     self->instance = c->instance;
@@ -478,6 +482,7 @@ static NodeIdx gen_inline_call(struct IR*restrict self, const struct Callee*rest
     label_scope = caller_label_scope;
     self->instance = caller_instance;
     self->ret_struct = caller_ret_struct;
+    self->self_ref_base = caller_self_ref;
     del_var_table(&vars);
 
     if (!ctx.returned && (c->ret_struct >= 0 || n->kind[c->ret_ty_idx] != NullTy)) {
@@ -693,6 +698,14 @@ int gen_struct_def(struct IR* self, const NodeIdx def_var_idx, const NodeIdx val
     }
 
     if (n->kind[ty_idx] == RetTy) {
+        // `Self*`のメソッドが返せるのは`self`だけ
+        if (self->self_ref_base != UINT32_MAX) {
+            const int slot = n->kind[value_idx] == Var
+                ? find_var(self->var_table, n->left[value_idx]) : -1;
+            if (slot < 0 || self->var_table->var_def_idx[slot] != self->self_ref_base) {
+                FAIL("`Self*`を返すメソッドの`ret`には`self`だけを書けます");
+            }
+        }
         // inline展開中は、呼び出し元が用意した場所に直接書き込む
         if (inline_ctx != NULL && inline_ctx->ret_struct >= 0) {
             gen_struct_value(self, inline_ctx->ret_struct, value_idx, inline_ctx->dest);
@@ -848,6 +861,8 @@ static uint32_t gen_ptr_expr(struct IR*restrict self, const NodeIdx expr, NodeId
 #define TY_ANY (-1)
 // intとi64などが混ざっている
 #define TY_MIXED (-2)
+// 32bitを超える数値。64bitの型(i64, u64, isize, usize)に合わせられる
+#define TY_BIG (-3)
 
 static int natural_ty(struct IR* self, const NodeIdx expr);
 
@@ -856,7 +871,7 @@ int is_char_ty(const struct Nodes* n, const NodeIdx ty_idx) {
 }
 
 static NodeIdx ty_node_of(struct IR* self, const enum InstructionType ty) {
-    const char* ty_name = ty == IRT_I8 ? "char" : ty == IRT_I64 ? "i64" : "int";
+    const char* ty_name = scalar_ty_name(ty);
     const int name = push_str_table(ty_name, (uint32_t)strlen(ty_name));
     const int ty_idx = name < 0 ? -1 : push_nodes(self->nodes, TyName, (NodeIdx)name, UINT32_MAX);
     if (ty_idx < 0) {
@@ -925,6 +940,8 @@ static uint32_t natural_ptr(struct IR* self, const NodeIdx expr) {
 static int unify_ty(const int a, const int b) {
     if (a == TY_ANY) return b;
     if (b == TY_ANY) return a;
+    if (a == TY_BIG && (b == IRT_I64 || b == IRT_U64)) return b;
+    if (b == TY_BIG && (a == IRT_I64 || a == IRT_U64)) return a;
     return a == b ? a : TY_MIXED;
 }
 
@@ -933,7 +950,7 @@ static int natural_ty(struct IR* self, const NodeIdx expr) {
     switch (n->kind[expr]) {
         case NumLiteral: {
             const long long v = strtoll(str_table_get(n->left[expr]), NULL, 10);
-            return v < INT32_MIN || v > INT32_MAX ? IRT_I64 : TY_ANY;
+            return v < INT32_MIN || v > INT32_MAX ? TY_BIG : TY_ANY;
         }
         case Var: {
             const int slot = find_var(self->var_table, n->left[expr]);
@@ -996,7 +1013,10 @@ static NodeIdx gen_as(struct IR* self, const enum InstructionType ty, const Node
 // 型を外から決められない式(条件など)の型
 static enum InstructionType operand_ty(const int ty) {
     if (ty == TY_MIXED) {
-        FAIL("型の違う値は一緒に使えません(int, i64, charをそろえてください)");
+        FAIL("型の違う値は一緒に使えません(型をそろえてください)");
+    }
+    if (ty == TY_BIG) {
+        return IRT_I64;
     }
     return ty == TY_ANY ? IRT_I32 : (enum InstructionType)ty;
 }
@@ -1306,6 +1326,11 @@ int gen_cond_jmp(struct IR* self, const NodeIdx cond_idx, const uint32_t id, con
     } else if (kind == Add) {
         flags_of(self, IRK_AddFlags, left, right);
     } else if (kind == Mul && (cc == CC_O || cc == CC_NO)) {
+        // `imul`のoverflowは符号つきの判定なので、符号なしの型では使えない
+        const int ty = unify_ty(natural_ty(self, left), natural_ty(self, right));
+        if (ty >= 0 && is_unsigned_ty((enum InstructionType)ty)) {
+            FAIL("符号なしの型の掛け算には`jmp.o`と`jmp.no`を使えません");
+        }
         flags_of(self, IRK_MulFlags, left, right);
     } else {
         // 値を0と比べる。このときoとcarryは立たないので、結果が決まってしまう

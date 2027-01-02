@@ -25,6 +25,8 @@ struct Parser {
 
     // パース中の構造体か関数のジェネリックのノード。外では NULL
     const struct Scopes* generics;
+    // パース中の構造体の名前(`Self`が指す型)。外では UINT32_MAX
+    NodeIdx self_name;
 
     // ラベルの名前のidx, ラベルが定義されているか調べる
     uint32_t* label_str_idx;
@@ -63,6 +65,9 @@ NodeIdx parse_ty_node(struct Parser* self);
 NodeIdx parse_value_ty_node(struct Parser* self);
 // `<int, ..>`を読んで型引数のScopeNodeを返す。呼び出し時も戻り時もcurrent_tknは括弧(`<`と`>`)
 NodeIdx parse_generic_args(struct Parser* self);
+
+// `name`が`Self`なら今の構造体の名前にする。それ以外はそのまま返す
+NodeIdx resolve_self_name(const struct Parser* self, const NodeIdx name);
 
 int parse_def_syntax(struct Parser* self, const int def_name_idx);
 

@@ -80,6 +80,8 @@ static void put_modrm(struct Insn *restrict in, const int size, const uint8_t *r
     const int ext, const int ext_is_reg, const struct X64Opnd rm) {
     const int is_rip = rm.kind == XO_Mem && rm.reg == X64_RIP;
     uint8_t rex = 0x40;
+    // 16bitのプレフィックスはREXより前に置く
+    if (size == 2) put8(in, 0x66);
     if (size == 8) rex |= 8;
     if (ext >= 8) rex |= 4;
     if (rm.reg >= 8 && !is_rip) rex |= 1;
@@ -129,6 +131,7 @@ static void put_op1(struct Insn* in, const int size, const uint8_t op,
 // レジスタ番号をオペコードに含める形式
 static void put_plus_reg(struct Insn* in, const int size, const uint8_t op, const int reg) {
     uint8_t rex = 0x40;
+    if (size == 2) put8(in, 0x66);
     if (size == 8) rex |= 8;
     if (reg >= 8) rex |= 1;
     if (rex != 0x40 || (size == 1 && needs_rex_for_byte(reg))) {
@@ -158,9 +161,9 @@ int x64_mov(struct AsmGen* self, const int size, const struct X64Opnd src, const
         if (size == 1) {
             put_plus_reg(&in, 1, 0xB0, dst.reg);
             put_le(&in, (uint64_t)src.imm, 1);
-        } else if (size == 4) {
-            put_plus_reg(&in, 4, 0xB8, dst.reg);
-            put_le(&in, (uint64_t)src.imm, 4);
+        } else if (size == 2 || size == 4) {
+            put_plus_reg(&in, size, 0xB8, dst.reg);
+            put_le(&in, (uint64_t)src.imm, size);
         } else if (fits32(src.imm)) {
             put_op1(&in, 8, 0xC7, 0, 0, dst);
             put_le(&in, (uint64_t)src.imm, 4);
@@ -174,7 +177,7 @@ int x64_mov(struct AsmGen* self, const int size, const struct X64Opnd src, const
             return bad_operand("mov imm64 -> mem");
         }
         put_op1(&in, size, size == 1 ? 0xC6 : 0xC7, 0, 0, dst);
-        put_le(&in, (uint64_t)src.imm, size == 1 ? 1 : 4);
+        put_le(&in, (uint64_t)src.imm, size == 8 ? 4 : size);
     }
     return flush(self, &in);
 }
@@ -187,9 +190,22 @@ int x64_movsx64(struct AsmGen* self, const int src_size, const struct X64Opnd sr
     if (src_size == 1) {
         static const uint8_t movsbq[] = {0x0F, 0xBE};
         put_modrm(&in, 8, movsbq, 2, dst, 1, src);
+    } else if (src_size == 2) {
+        static const uint8_t movswq[] = {0x0F, 0xBF};
+        put_modrm(&in, 8, movswq, 2, dst, 1, src);
     } else {
         put_op1(&in, 8, 0x63, dst, 1, src);
     }
+    return flush(self, &in);
+}
+
+int x64_movzx16(struct AsmGen* self, const struct X64Opnd src, const int dst) {
+    struct Insn in = {0};
+    if (src.kind == XO_Imm || (src.kind == XO_Reg && src.size != 2)) {
+        return bad_operand("movzx");
+    }
+    static const uint8_t movzwq[] = {0x0F, 0xB7};
+    put_modrm(&in, 8, movzwq, 2, dst, 1, src);
     return flush(self, &in);
 }
 
@@ -209,7 +225,7 @@ int x64_alu(struct AsmGen* self, const enum X64Alu op, const int size,
         if (src.kind == XO_Imm) {
             const int short_imm = fits8(src.imm);
             put_op1(&in, size, short_imm ? 0x6B : 0x69, dst.reg, 1, dst);
-            put_le(&in, (uint64_t)src.imm, short_imm ? 1 : 4);
+            put_le(&in, (uint64_t)src.imm, short_imm ? 1 : size == 2 ? 2 : 4);
         } else {
             static const uint8_t imul[] = {0x0F, 0xAF};
             put_modrm(&in, size, imul, 2, dst.reg, 1, src);
@@ -237,12 +253,13 @@ int x64_alu(struct AsmGen* self, const enum X64Alu op, const int size,
             put_le(&in, (uint64_t)src.imm, 1);
         } else {
             if (is_acc) {
+                if (size == 2) put8(&in, 0x66);
                 if (size == 8) put8(&in, 0x48);
                 put8(&in, (uint8_t)(base + 5));
             } else {
                 put_op1(&in, size, 0x81, ext, 0, dst);
             }
-            put_le(&in, (uint64_t)src.imm, 4);
+            put_le(&in, (uint64_t)src.imm, size == 2 ? 2 : 4);
         }
     } else if (src.kind == XO_Reg) {
         put_op1(&in, size, (uint8_t)(base + (size == 1 ? 0 : 1)), src.reg, 1, dst);
@@ -277,12 +294,13 @@ int x64_test(struct AsmGen* self, const int size, const struct X64Opnd src, cons
     if (src.kind == XO_Imm) {
         // testには符号拡張される8bit即値の形式がない
         if (dst.kind == XO_Reg && dst.reg == 0) {
+            if (size == 2) put8(&in, 0x66);
             if (size == 8) put8(&in, 0x48);
             put8(&in, size == 1 ? 0xA8 : 0xA9);
         } else {
             put_op1(&in, size, size == 1 ? 0xF6 : 0xF7, 0, 0, dst);
         }
-        put_le(&in, (uint64_t)src.imm, size == 1 ? 1 : 4);
+        put_le(&in, (uint64_t)src.imm, size == 8 ? 4 : size);
     } else if (src.kind == XO_Reg) {
         put_op1(&in, size, size == 1 ? 0x84 : 0x85, src.reg, 1, dst);
     } else {
@@ -336,6 +354,7 @@ int x64_movzx8(struct AsmGen* self, const int src, const int dst) {
 
 int x64_sign_extend_rax(struct AsmGen* self, const int size) {
     struct Insn in = {0};
+    if (size == 2) put8(&in, 0x66);
     if (size == 8) put8(&in, 0x48);
     put8(&in, 0x99);
     return flush(self, &in);

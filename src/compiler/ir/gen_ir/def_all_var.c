@@ -63,7 +63,8 @@ static NodeIdx block_var_ty(struct IR* self, NodeIdx ty_idx) {
     ty_idx = subst_ty(self, ty_idx);
     if (self->nodes->kind[ty_idx] == TyName) {
         const char* name = str_table_get(self->nodes->left[ty_idx]);
-        if (strcmp(name, "char") == 0 || strcmp(name, "int") == 0 || strcmp(name, "i64") == 0) {
+        enum InstructionType ty;
+        if (find_scalar_ty(name, &ty) == 0) {
             return ty_idx;
         }
     }
@@ -202,13 +203,12 @@ int resolve_def_all_var(
         inline_ctx->result = *result;
         inline_ctx->returned = 1;
     } else if (is_ret) {
-        // i64の関数は64bitで返す。それ以外は今まで通り32bit
+        // 戻り値の型の幅と符号は、コード生成で拡張の仕方を決めるのに使う
         enum InstructionType ret_ty = IRT_I32;
         enum InstructionType declared;
         if (nodes->kind[value_ty_idx] == TyName &&
-            resolve_ty_name(nodes->left[value_ty_idx], &declared) == 0 &&
-            declared == IRT_I64) {
-            ret_ty = IRT_I64;
+            resolve_ty_name(nodes->left[value_ty_idx], &declared) == 0) {
+            ret_ty = declared;
         }
         if (ret_ptr != 0) {
             ret_ty = IRT_I64;

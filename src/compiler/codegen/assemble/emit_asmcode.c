@@ -56,6 +56,20 @@ enum InstructionType value_type(const struct Instructions* ir, const NodeIdx val
     return ir->types[def_idx];
 }
 
+// 値を64bitに拡張して読む命令。`uint`は32bitのレジスタに書くと上位が0になる
+static const char* extend_mnemo(const enum InstructionType ty) {
+    switch (ty) {
+        case IRT_I8: return "movsbq";
+        case IRT_I16: return "movswq";
+        case IRT_U16: return "movzwq";
+        case IRT_I32: return "movslq";
+        case IRT_U32: return "movl";
+        default: return "movq";
+    }
+}
+
+static int is_imm32(const char* src);
+
 // `use_ty` は値を使う命令の型。エラーはNULLを返す
 static char* make_operand(
     const struct Instructions* ir,
@@ -256,8 +270,12 @@ int assemble_calcul_asmcode(const struct Instructions* ir, const NodeIdx idx) {
     char* mnemo = copy_buf_since_saved_len();
 
     switch (ir->types[idx]) {
+        case IRT_I16:
+        case IRT_U16:
         case IRT_I32:
+        case IRT_U32:
         case IRT_I64:
+        case IRT_U64:
             char size_suffix = convert_irtype_to_suffix(ir->types[idx]);
             char* src1 = make_operand(ir, ir->left_idx[idx], ir->types[idx]);
             char* src2 = make_operand(ir, ir->right_idx[idx], ir->types[idx]);
@@ -279,7 +297,16 @@ int assemble_calcul_asmcode(const struct Instructions* ir, const NodeIdx idx) {
                 return -1;
             }
             const char* dst = get_x64_register_txt(dst_reg, convert_irtype_to_opsize(ir->types[idx]));
-            if (strcmp(src1, dst) == 0) {
+            if (convert_irtype_to_opsize(ir->types[idx]) == DQ &&
+                src2[0] == '$' && !is_imm32(src2)) {
+                // 32bitを超える即値は、別のレジスタに入れて使う
+                const char* tmp = dst_reg == 0 ? "%rcx" : "%rax";
+                if (strcmp(src1, dst) != 0) {
+                    append_buf_format("movq %s, %s\n   ", src1, dst);
+                }
+                append_buf_format("pushq %s\n   movq %s, %s\n   ", tmp, src2, tmp);
+                append_buf_format("%s %s, %s\n   popq %s\n", mnemo, tmp, dst, tmp);
+            } else if (strcmp(src1, dst) == 0) {
                 append_buf_format("%s %s, %s\n", mnemo, src2, dst);
             } else {
                 append_buf_format(get_x64_calcul_fmt(), size_suffix, src1, dst, mnemo, src2, dst);
@@ -297,36 +324,53 @@ int assemble_calcul_asmcode(const struct Instructions* ir, const NodeIdx idx) {
 }
 
 int assemble_one_operand_asmcode(const struct Instructions* ir, const NodeIdx idx) {
-    // i32の値(定数以外)をi64で返すときは、符号拡張する
+    // 戻り値より狭い値や16bit以下の値(定数以外)は、符号に合わせて拡張して返す
     const NodeIdx val = ir->left_idx[idx];
-    if (ir->kinds[idx] == IRK_Ret && ir->types[idx] == IRT_I64 &&
-        value_type(ir, val) == IRT_I32) {
+    if (ir->kinds[idx] == IRK_Ret) {
+        const enum InstructionType val_ty = value_type(ir, val);
+        const int val_size = resolve_ty_byte(convert_irtype_to_opsize(val_ty));
+        const int ret_size = resolve_ty_byte(convert_irtype_to_opsize(ir->types[idx]));
         NodeIdx def_idx;
-        if (find_stack_def(ir, val) != -1 ||
-            search_node_is_val(ir, val, &def_idx) != OK_ConstNum) {
-            char* src = make_operand(ir, val, IRT_I32);
+        if ((val_size < ret_size || val_size < 4) &&
+            (find_stack_def(ir, val) != -1 ||
+             search_node_is_val(ir, val, &def_idx) != OK_ConstNum)) {
+            char* src = make_operand(ir, val, val_ty);
             if (src == NULL) {
                 return -1;
             }
-            append_buf_format("movslq %s, %%rax\n    leave\n    ret\n", src);
+            append_buf_format("%s %s, %s\n    leave\n    ret\n", extend_mnemo(val_ty), src,
+                val_ty == IRT_U32 ? "%eax" : "%rax");
             free(src);
             return 0;
         }
     }
 
-    char* dst = make_operand(ir, ir->left_idx[idx], ir->types[idx]);
+    // 16bit以下の定数は、32bitの`mov`で返す
+    enum InstructionType use_ty = ir->types[idx];
+    if (ir->kinds[idx] == IRK_Ret && resolve_ty_byte(convert_irtype_to_opsize(use_ty)) < 4) {
+        use_ty = IRT_I32;
+        char* imm = make_operand(ir, val, ir->types[idx]);
+        if (imm == NULL) {
+            return -1;
+        }
+        append_buf_format("movl %s, %%eax\n    leave\n    ret\n", imm);
+        free(imm);
+        return 0;
+    }
+
+    char* dst = make_operand(ir, val, use_ty);
     if (dst == NULL) {
         return -1;
     }
 
-    int dst_reg = find_reg_idx_by_val_idx(ir->left_idx[idx]);
-    enum OpSize size = convert_irtype_to_opsize(ir->types[idx]);
+    int dst_reg = find_reg_idx_by_val_idx(val);
+    enum OpSize size = convert_irtype_to_opsize(use_ty);
 
     const char* result = get_x64_register_txt(0, size);
 
 
     if (dst_reg != 0) {
-        char size_suffix = convert_irtype_to_suffix(ir->types[idx]);
+        char size_suffix = convert_irtype_to_suffix(use_ty);
         append_buf_format(get_x64_mov_fmt(), size_suffix, dst, result);
         push_space_for_buf();
     }
@@ -343,8 +387,6 @@ int assemble_one_operand_asmcode(const struct Instructions* ir, const NodeIdx id
 }
 
 // IRK_Mem: 元の値(right_idx)をスタックに書き込む
-static int is_imm32(const char* src);
-
 int assemble_stack_var_code(const struct Instructions* ir, const NodeIdx idx) {
     const int is_static = ir->types[idx] == IRT_STATIC;
     if (!is_static && ir->types[idx] != IRT_STACK) {
@@ -362,7 +404,7 @@ int assemble_stack_var_code(const struct Instructions* ir, const NodeIdx idx) {
     }
 
     if (find_stack_def(ir, src_val) != -1 ||
-        (is_static && (ty == IRT_I64 || ty == IRT_U64) &&
+        ((ty == IRT_I64 || ty == IRT_U64) &&
             src[0] == '$' && !is_imm32(src))) {
         // メモリ同士の mov はできないので、レジスタを一時的に使う
         const int tmp = bind_reg_to_val_idx(ir->val_idx[idx]);
@@ -372,7 +414,7 @@ int assemble_stack_var_code(const struct Instructions* ir, const NodeIdx idx) {
             return -1;
         }
         const char* reg = get_x64_register_txt(tmp, convert_irtype_to_opsize(ty));
-        if (is_static && (ty == IRT_I64 || ty == IRT_U64) &&
+        if ((ty == IRT_I64 || ty == IRT_U64) &&
             src[0] == '$' && !is_imm32(src)) {
             append_buf_format("movabsq %s, %s\n", src, reg);
         } else {
@@ -487,7 +529,7 @@ int assemble_flags_asmcode(struct AsmGen*restrict self, const struct Instruction
     if (strcmp(l, dst) != 0) {
         EMIT("mov%c %s, %s", suffix, l, dst);
     }
-    if (r[0] == '$' && !is_imm32(r)) {
+    if (size == DQ && r[0] == '$' && !is_imm32(r)) {
         // 32bitを超える即値は、別のレジスタに入れて使う。`pop`はフラグを変えない
         const int tmp = reg == 0 ? 1 : 0;
         EMIT("pushq %%%s", reg64(tmp));
@@ -523,9 +565,9 @@ static int assemble_store(struct AsmGen*restrict self, const struct Instructions
     char reg[8];
     if (!imm) {
         EMIT("pushq %%rcx");
-        const char* extend = src[0] == '$' || val_ty == IRT_I64 ? "movq"
-            : val_ty == IRT_I8 ? "movsbq" : "movslq";
-        EMIT("%s %s, %%rcx", extend, src);
+        const char* extend = src[0] == '$' ? "movq" : extend_mnemo(val_ty);
+        EMIT("%s %s, %%%s", extend, src,
+            src[0] != '$' && val_ty == IRT_U32 ? "ecx" : "rcx");
         snprintf(reg, sizeof(reg), "%%%s",
             x64_register_map[convert_irtype_to_opsize(ty)][1]);
         operand = reg;
@@ -612,9 +654,9 @@ static int assemble_store_ptr(struct AsmGen*restrict self, const struct Instruct
     EMIT("pushq %%rax");
     EMIT("pushq %%rcx");
     EMIT("pushq %%%s", reg64(ptr_reg));
-    const char* extend = src[0] == '$' || val_ty == IRT_I64 ? "movq"
-        : val_ty == IRT_I8 ? "movsbq" : "movslq";
-    EMIT("%s %s, %%rcx", extend, src);
+    const char* extend = src[0] == '$' ? "movq" : extend_mnemo(val_ty);
+    EMIT("%s %s, %%%s", extend, src,
+        src[0] != '$' && val_ty == IRT_U32 ? "ecx" : "rcx");
     EMIT("popq %%rax");
     EMIT("mov%c %%%s, (%%rax)", convert_irtype_to_suffix(ty),
         x64_register_map[convert_irtype_to_opsize(ty)][1]);
@@ -704,8 +746,17 @@ static int assemble_call(struct AsmGen*restrict self, const struct Instructions*
     return 0;
 }
 
-// 比較の条件の名前。大小は符号つき
-static const char* cond_name(const enum InstructionKind k) {
+// 比較の条件の名前
+static const char* cond_name(const enum InstructionKind k, const int is_unsigned) {
+    if (is_unsigned) {
+        switch (k) {
+            case IRK_Lt: return "b";
+            case IRK_Gt: return "a";
+            case IRK_Le: return "be";
+            case IRK_Ge: return "ae";
+            default: break;
+        }
+    }
     switch (k) {
         case IRK_Lt: return "l";
         case IRK_Gt: return "g";
@@ -730,7 +781,7 @@ static int emit_push(struct AsmGen* self, const char* src) {
     return 0;
 }
 
-// idivはrdx:raxを割り、商をrax、余りをrdxに入れるので、使うレジスタをすべて退避する
+// idiv, divはrdx:raxを割り、商をrax、余りをrdxに入れるので、使うレジスタをすべて退避する
 static int emit_div(struct AsmGen* self, const enum InstructionType ty,
     const char* left, const char* right, const int dst, const int remainder) {
     const enum OpSize size = convert_irtype_to_opsize(ty);
@@ -743,8 +794,14 @@ static int emit_div(struct AsmGen* self, const enum InstructionType ty,
     }
     EMIT("popq %%rax");
     EMIT("popq %%rcx");
-    EMIT("%s", ty == IRT_I64 ? "cqo" : "cdq");
-    EMIT("idiv%c %%%s", convert_irtype_to_suffix(ty), x64_register_map[size][1]);
+    if (is_unsigned_ty(ty)) {
+        // 符号なしは上位を0にする
+        EMIT("xorl %%edx, %%edx");
+        EMIT("div%c %%%s", convert_irtype_to_suffix(ty), x64_register_map[size][1]);
+    } else {
+        EMIT("%s", size == DQ ? "cqo" : size == DD ? "cdq" : "cwd");
+        EMIT("idiv%c %%%s", convert_irtype_to_suffix(ty), x64_register_map[size][1]);
+    }
     if (remainder) {
         EMIT("mov%c %%%s, %%%s", convert_irtype_to_suffix(ty),
             x64_register_map[size][2], x64_register_map[size][0]);
@@ -802,8 +859,8 @@ int assemble_operator_asmcode(struct AsmGen*restrict self, const struct Instruct
     const NodeIdx right = ir->right_idx[idx];
     // 比較は比べる値の幅、それ以外は結果の幅で計算する
     const enum InstructionType ty = is_compare ? value_type(ir, left) : ir->types[idx];
-    if (!is_compare && ty != IRT_I32 && ty != IRT_I64) {
-        LOG_ERR("計算できる型はintとi64だけです");
+    if (!is_compare && ty == IRT_I8) {
+        LOG_ERR("charの計算はできません");
         return -1;
     }
     const enum OpSize size = convert_irtype_to_opsize(ty);
@@ -840,10 +897,11 @@ int assemble_operator_asmcode(struct AsmGen*restrict self, const struct Instruct
             EMIT("mov%c %s, %s", suffix, l, dst);
         }
         if (k == IRK_Shl || k == IRK_Shr) {
-            const char* mnemo = k == IRK_Shl ? "sal" : "sar";
+            const char* mnemo = k == IRK_Shl ? "sal"
+                : is_unsigned_ty(ty) ? "shr" : "sar";
             if (r[0] == '$') {
                 EMIT("%s%c $%lld, %s", mnemo, suffix,
-                    strtoll(r + 1, NULL, 10) & (ty == IRT_I64 ? 63 : 31), dst);
+                    strtoll(r + 1, NULL, 10) & (size == DQ ? 63 : 31), dst);
             } else {
                 result = emit_shift(self, ty, mnemo, r64, reg);
             }
@@ -858,7 +916,7 @@ int assemble_operator_asmcode(struct AsmGen*restrict self, const struct Instruct
             } else {
                 EMIT("cmp%c %s, %s", suffix, r, dst);
             }
-            EMIT("set%s %%%s", cond_name(k), x64_register_map[DB][reg]);
+            EMIT("set%s %%%s", cond_name(k, is_unsigned_ty(ty)), x64_register_map[DB][reg]);
             // 上位は0になるので、64bitの値としても使える
             EMIT("movzbl %%%s, %%%s", x64_register_map[DB][reg], x64_register_map[DD][reg]);
         }

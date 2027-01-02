@@ -59,7 +59,7 @@ static int get_operand(const struct Instructions*restrict ir, const NodeIdx val,
     switch (search_node_is_val(ir, val, &def)) {
         case OK_ConstNum: {
             const NodeIdx literal = ir->kinds[def] == IRK_Mov ? ir->left_idx[def] : ir->val_idx[def];
-            *out = x64_imm(strtoll(str_table_get(literal), NULL, 10));
+            *out = x64_imm(parse_literal(str_table_get(literal)));
             return 0;
         }
         case OK_Idx: {
@@ -102,8 +102,8 @@ static int calc_into(struct AsmGen* self, const enum InstructionKind k, const in
     return x64_alu(self, op, size, src, dst);
 }
 
-// idivはrdx:raxを割るので、使うレジスタをすべて退避する
-static int calc_div(struct AsmGen* self, const int size,
+// idiv, divはrdx:raxを割るので、使うレジスタをすべて退避する
+static int calc_div(struct AsmGen* self, const int size, const int is_unsigned,
     const struct X64Opnd left, const struct X64Opnd right, const int dst, const int remainder) {
     TRY(x64_push(self, reg64(RAX)));
     TRY(x64_push(self, reg64(RCX)));
@@ -113,8 +113,14 @@ static int calc_div(struct AsmGen* self, const int size,
     TRY(x64_push(self, left.kind == XO_Reg ? reg64(left.reg) : left));
     TRY(x64_pop(self, RAX));
     TRY(x64_pop(self, RCX));
-    TRY(x64_sign_extend_rax(self, size));
-    TRY(x64_idiv(self, size, RCX));
+    if (is_unsigned) {
+        // 符号なしは上位を0にする
+        TRY(x64_alu(self, XA_Xor, 4, x64_reg(RDX, 4), x64_reg(RDX, 4)));
+        TRY(x64_unary(self, XU_Div, size, x64_reg(RCX, size)));
+    } else {
+        TRY(x64_sign_extend_rax(self, size));
+        TRY(x64_idiv(self, size, RCX));
+    }
     if (remainder) {
         TRY(x64_mov(self, size, x64_reg(RDX, size), x64_reg(RAX, size)));
     }
@@ -130,8 +136,8 @@ static int calc_div(struct AsmGen* self, const int size,
 
 int assemble_calcul_bytecode(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
     const enum InstructionType ty = ir->types[idx];
-    if (ty != IRT_I32 && ty != IRT_I64) {
-        LOG_ERR("計算できる型はintとi64だけです");
+    if (ty == IRT_I8) {
+        LOG_ERR("charの計算はできません");
         return -1;
     }
     const int size = type_size(ty);
@@ -145,7 +151,7 @@ int assemble_calcul_bytecode(struct AsmGen*restrict self, const struct Instructi
     const struct X64Opnd dst = x64_reg(reg, size);
 
     if (ir->kinds[idx] == IRK_Div || ir->kinds[idx] == IRK_Mod) {
-        TRY(calc_div(self, size, left, right, reg, ir->kinds[idx] == IRK_Mod));
+        TRY(calc_div(self, size, is_unsigned_ty(ty), left, right, reg, ir->kinds[idx] == IRK_Mod));
     } else {
         if (!(left.kind == XO_Reg && left.reg == reg && left.size == size)) {
             TRY(x64_mov(self, size, left, dst));
@@ -157,7 +163,16 @@ int assemble_calcul_bytecode(struct AsmGen*restrict self, const struct Instructi
     return 0;
 }
 
-static enum X64Cond cond_code(const enum InstructionKind k) {
+static enum X64Cond cond_code(const enum InstructionKind k, const int is_unsigned) {
+    if (is_unsigned) {
+        switch (k) {
+            case IRK_Lt: return XC_B;
+            case IRK_Gt: return XC_A;
+            case IRK_Le: return XC_BE;
+            case IRK_Ge: return XC_AE;
+            default: break;
+        }
+    }
     switch (k) {
         case IRK_Lt: return XC_L;
         case IRK_Gt: return XC_G;
@@ -193,8 +208,8 @@ static int assemble_operator_bytecode(struct AsmGen*restrict self, const struct 
     const NodeIdx lv = ir->left_idx[idx];
     const NodeIdx rv = ir->right_idx[idx];
     const enum InstructionType ty = is_shift ? ir->types[idx] : value_type(ir, lv);
-    if (is_shift && ty != IRT_I32 && ty != IRT_I64) {
-        LOG_ERR("計算できる型はintとi64だけです");
+    if (is_shift && ty == IRT_I8) {
+        LOG_ERR("charの計算はできません");
         return -1;
     }
     const int size = type_size(ty);
@@ -210,13 +225,17 @@ static int assemble_operator_bytecode(struct AsmGen*restrict self, const struct 
     }
 
     if (is_shift) {
-        const enum X64Shift op = k == IRK_Shl ? XS_Shl : XS_Sar;
+        const enum X64Shift op = k == IRK_Shl ? XS_Shl
+            : is_unsigned_ty(ty) ? XS_Shr : XS_Sar;
         if (right.kind == XO_Imm) {
-            TRY(x64_shift_imm(self, op, size, (int)(right.imm & (size * 8 - 1)), dst));
+            TRY(x64_shift_imm(self, op, size, (int)(right.imm & (size == 8 ? 63 : 31)), dst));
         } else {
             TRY(calc_shift(self, op, size, right, reg));
         }
     } else {
+        if (right.kind == XO_Imm && size != 8) {
+            right.imm = (int32_t)right.imm;
+        }
         if (right.kind == XO_Imm && (right.imm < INT32_MIN || right.imm > INT32_MAX)) {
             const int tmp = reg == RAX ? RCX : RAX;
             TRY(x64_push(self, reg64(tmp)));
@@ -226,7 +245,7 @@ static int assemble_operator_bytecode(struct AsmGen*restrict self, const struct 
         } else {
             TRY(x64_alu(self, XA_Cmp, size, right, dst));
         }
-        TRY(x64_setcc(self, cond_code(k), reg));
+        TRY(x64_setcc(self, cond_code(k, is_unsigned_ty(ty)), reg));
         TRY(x64_movzx8(self, reg, reg));
     }
     release_dead_reg(ir, rv, idx);
@@ -234,25 +253,42 @@ static int assemble_operator_bytecode(struct AsmGen*restrict self, const struct 
     return 0;
 }
 
+// `ty`の値を符号に合わせて64bitに拡張して、`dst`のレジスタに入れる
+static int extend_into(struct AsmGen* self, const enum InstructionType ty,
+    const struct X64Opnd src, const int dst) {
+    switch (ty) {
+        case IRT_I8: return x64_movsx64(self, 1, src, dst);
+        case IRT_I16: return x64_movsx64(self, 2, src, dst);
+        case IRT_U16: return x64_movzx16(self, src, dst);
+        case IRT_I32: return x64_movsx64(self, 4, src, dst);
+        // 32bitの`mov`は上位を0にする
+        case IRT_U32: return x64_mov(self, 4, src, x64_reg(dst, 4));
+        default: return x64_mov(self, 8, src, reg64(dst));
+    }
+}
+
 // IRK_Ret
 static int assemble_ret(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
     const NodeIdx val = ir->left_idx[idx];
     const enum InstructionType ty = ir->types[idx];
+    const enum InstructionType val_ty = value_type(ir, val);
     struct X64Opnd src;
 
-    // i32の値(定数以外)をi64で返すときは、符号拡張する
-    if (ty == IRT_I64 && value_type(ir, val) == IRT_I32) {
-        TRY(get_operand(ir, val, IRT_I32, &src));
+    // 戻り値より狭い値や16bit以下の値(定数以外)は、符号に合わせて拡張して返す
+    if (type_size(val_ty) < type_size(ty) || type_size(val_ty) < 4) {
+        TRY(get_operand(ir, val, val_ty, &src));
         if (src.kind != XO_Imm) {
-            TRY(x64_movsx64(self, 4, src, RAX));
+            TRY(extend_into(self, val_ty, src, RAX));
             TRY(x64_leave(self));
             return x64_ret(self);
         }
     }
 
     TRY(get_operand(ir, val, ty, &src));
-    if (find_reg_idx_by_val_idx(val) != RAX) {
-        TRY(x64_mov(self, type_size(ty), src, x64_reg(RAX, type_size(ty))));
+    // 16bit以下の定数は32bitで返す
+    const int size = type_size(ty) < 4 ? 4 : type_size(ty);
+    if (src.kind == XO_Imm || find_reg_idx_by_val_idx(val) != RAX) {
+        TRY(x64_mov(self, size, src, x64_reg(RAX, size)));
     }
     TRY(x64_leave(self));
     return x64_ret(self);
@@ -324,10 +360,10 @@ static int assemble_load(struct AsmGen*restrict self, const struct Instructions*
 
 // `value_ty`の値を64bitにしてrcxに入れる
 static int load_rcx(struct AsmGen* self, const enum InstructionType value_ty, const struct X64Opnd src) {
-    if (src.kind == XO_Imm || value_ty == IRT_I64) {
+    if (src.kind == XO_Imm) {
         return x64_mov(self, 8, src, reg64(RCX));
     }
-    return x64_movsx64(self, value_ty == IRT_I8 ? 1 : 4, src, RCX);
+    return extend_into(self, value_ty, src, RCX);
 }
 
 static int assemble_store(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
@@ -531,6 +567,9 @@ static int assemble_flags(struct AsmGen*restrict self, const struct Instructions
     }
     const enum X64Alu op = ir->kinds[idx] == IRK_AddFlags ? XA_Add
         : ir->kinds[idx] == IRK_MulFlags ? XA_Imul : XA_Cmp;
+    if (right.kind == XO_Imm && size != 8) {
+        right.imm = (int32_t)right.imm;
+    }
     if (right.kind == XO_Imm && (right.imm < INT32_MIN || right.imm > INT32_MAX)) {
         const int tmp = reg == RAX ? RCX : RAX;
         TRY(x64_push(self, reg64(tmp)));
