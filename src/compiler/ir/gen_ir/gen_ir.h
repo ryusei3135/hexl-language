@@ -5,7 +5,7 @@
 #include "ir.h"
 #include "node.h"
 #include "asmgen.h"
-#include "../struct_ir.h"
+#include "../struct_ir/struct_ir.h"
 #include "ssa.h"
 #include "../def_tables/def_tables.h"
 #include "../mem_store/mem_store.h"

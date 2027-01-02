@@ -6,6 +6,7 @@ uint32_t inline_vars_len = 0;
 
 uint32_t label_scope = 0;
 uint32_t label_scope_count = 0;
+struct InlineCtx* inline_ctx = NULL;
 
 // 型が`mut:`なら1。`inner`には`mut:`を外した型を入れる
 static int is_mut_ty(const struct Nodes*restrict n, const NodeIdx ty_idx, NodeIdx*restrict inner) {
