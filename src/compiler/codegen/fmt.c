@@ -15,6 +15,8 @@ enum OpSize convert_irtype_to_opsize(const enum InstructionType s) {
         case IRT_I8: return DB;
         case IRT_I32: return DD;
         case IRT_I64: return DQ;
+        case IRT_U32: return DD;
+        case IRT_U64: return DQ;
         default:
             LOG_ERR("型に使えない種類");
             exit(1);
@@ -26,6 +28,8 @@ char convert_irtype_to_suffix(const enum InstructionType s) {
         case IRT_I8: return 'b';
         case IRT_I32: return 'l';
         case IRT_I64: return 'q';
+        case IRT_U32: return 'l';
+        case IRT_U64: return 'q';
         default:
             LOG_ERR("型に使えない種類");
             exit(1);

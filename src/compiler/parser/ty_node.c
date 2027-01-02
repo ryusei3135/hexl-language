@@ -48,7 +48,7 @@ try_ty_parse:
     }
 }
 
-// 普通の型のノードをｓ生成する関数。`pub`や`inline`などの修飾子も処理する
+// 普通の型のノードをｓ生成する関数。`inline`などの修飾子も処理する
 static inline NodeIdx parse_normal_ty_node(
     struct Parser*restrict self, 
     const struct Tkn*restrict now_tkn,
@@ -57,11 +57,10 @@ static inline NodeIdx parse_normal_ty_node(
     // 文字列テーブルからの参照
     *ty_name_idx = now_tkn->val_idx;
     
-    // `pub 型`: 後ろの型全体を PubTy で包む
+    // `pub:`は定義の一番左でだけ`parse_prefixed_def`などが読むので、ここに来たら位置が違う
     if (strcmp(str_table_get(*ty_name_idx), "pub") == 0) {
-        advance_tkn(self);
-        const NodeIdx inner = parse_value_ty_node(self);
-        return push_nodes(&self->nodes, PubTy, inner, UINT32_MAX);
+        LOG_ERR("`pub`は定義の一番左に`pub:`と書きます (`name:pub:inline:<T>T(..)`)");
+        exit(1);
     }
     // `inline:型`: 呼び出し元(参照元)で展開する。ModifierTy で包む
     // `mut:型`: 再代入できる変数。同じく ModifierTy で包む

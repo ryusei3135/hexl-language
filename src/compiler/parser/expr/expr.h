@@ -28,6 +28,9 @@ int parse_param_body(struct Parser* self, const NodeIdx name_idx, const NodeIdx 
 // def_node.c
 // `name: <T, ..>struct {..}` か `name: <T, ..>型 (args) {..}` (current_tknは`<`)
 void parse_generic_def(struct Parser* self, const NodeIdx name_idx);
+// `pub:` `inline:<..>`で始まる定義 (def_node.c)
+int has_def_prefix(const struct Parser* self);
+void parse_prefixed_def(struct Parser* self, const NodeIdx name_idx, const int allow_struct);
 void make_param_node(struct Parser* self, const NodeIdx def_name_idx, const NodeIdx ret_ty_idx);
 
 // EOFならコンパイルエラー

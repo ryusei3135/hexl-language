@@ -206,9 +206,10 @@ static int collect_defs(struct Source* source) {
         }
         struct Def def = {.name_idx = t[i].val_idx};
         size_t k = i + 2;
-        // `name:pub struct`
-        if (kind_is(t, len, k, TK_Ident) && is_word(t[k].val_idx, "pub")) {
-            k++;
+        // `name:pub:inline:<T>` の`pub:` `inline:`
+        while (kind_is(t, len, k, TK_Ident) && kind_is(t, len, k + 1, TK_Colon) &&
+            (is_word(t[k].val_idx, "pub") || is_word(t[k].val_idx, "inline"))) {
+            k += 2;
         }
         if (kind_is(t, len, k, TK_LAngleBracket)) {
             def.is_generic = 1;

@@ -282,5 +282,23 @@ NodeIdx parse_call_args(struct Parser* self, const NodeIdx callee) {
     const uint32_t end = self->nodes.span[call].end;
     self->nodes.span[call] = self->nodes.span[callee];
     self->nodes.span[call].end = end;
-    return call;
+
+    // `a.b().c()` メソッドチェーン。続きの呼び出しは、手前の戻り値を`self`にする
+    if (self->idx >= self->tkns_len || GET_TKN_KIND(self) != TK_Dot) {
+        return call;
+    }
+    advance_tkn(self);
+    token = current_tkn(self);
+    TryNull(token);
+    const struct Tkn* paren = peek_tkn(self);
+    if (token->kind != TK_Ident || paren == NULL || paren->kind != TK_LParen) {
+        LOG_ERR("呼び出しの後ろの`.`に書けるのはメソッドの呼び出しだけです");
+        exit(1);
+    }
+    const NodeIdx next = (NodeIdx)push_nodes(&self->nodes, ChainGet, call, (NodeIdx)token->val_idx);
+    const uint32_t name_end = self->nodes.span[next].end;
+    self->nodes.span[next] = self->nodes.span[call];
+    self->nodes.span[next].end = name_end;
+    advance_tkn(self);
+    return parse_call_args(self, next);
 }

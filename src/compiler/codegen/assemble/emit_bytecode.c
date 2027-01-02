@@ -43,7 +43,15 @@ static int get_operand(const struct Instructions*restrict ir, const NodeIdx val,
             LOG_ERR("型のサイズが合いません");
             return -1;
         }
-        *out = local(stack_offset(ir, mem));
+        if (ir->types[mem] == IRT_STATIC) {
+            if (ir->left_idx[mem] > INT32_MAX) {
+                LOG_ERR("静的領域のオフセットが大きすぎます");
+                return -1;
+            }
+            *out = x64_rip_mem((int32_t)ir->left_idx[mem]);
+        } else {
+            *out = local(stack_offset(ir, mem));
+        }
         return 0;
     }
 
@@ -252,14 +260,21 @@ static int assemble_ret(struct AsmGen*restrict self, const struct Instructions*r
 
 // IRK_Mem: 元の値(right_idx)をスタックに書き込む
 static int assemble_stack_var(struct AsmGen*restrict self, const struct Instructions*restrict ir, const NodeIdx idx) {
-    if (ir->types[idx] != IRT_STACK) {
-        LOG_ERR("未対応");
+    const int is_static = ir->types[idx] == IRT_STATIC;
+    if (!is_static && ir->types[idx] != IRT_STACK) {
+        LOG_ERR("未対応のメモリ領域です: %d", ir->types[idx]);
         return -1;
     }
     const NodeIdx val = ir->right_idx[idx];
     const enum InstructionType ty = value_type(ir, val);
     const int size = type_size(ty);
-    const struct X64Opnd dst = local(stack_offset(ir, idx));
+    if (is_static && ir->left_idx[idx] > INT32_MAX) {
+        LOG_ERR("静的領域のオフセットが大きすぎます");
+        return -1;
+    }
+    const struct X64Opnd dst = is_static
+        ? x64_rip_mem((int32_t)ir->left_idx[idx])
+        : local(stack_offset(ir, idx));
     struct X64Opnd src;
     TRY(get_operand(ir, val, ty, &src));
 
@@ -288,10 +303,18 @@ static int assemble_load(struct AsmGen*restrict self, const struct Instructions*
     const int size = type_size(ir->types[idx]);
     const uint32_t base = ir->left_idx[idx];
     const int offset = (int)ir->right_idx[idx];
+    const int static_mem = find_static_def(ir, base);
 
     if (base & IR_INDIRECT) {
         TRY(x64_mov(self, 8, local(-(int)(base & ~IR_INDIRECT)), reg64(reg)));
         TRY(x64_mov(self, size, x64_mem(reg, offset), x64_reg(reg, size)));
+    } else if (static_mem != -1) {
+        const uint64_t target = (uint64_t)ir->left_idx[static_mem] + ir->right_idx[idx];
+        if (target > INT32_MAX) {
+            LOG_ERR("静的領域のオフセットが大きすぎます");
+            return -1;
+        }
+        TRY(x64_mov(self, size, x64_rip_mem((int32_t)target), x64_reg(reg, size)));
     } else {
         TRY(x64_mov(self, size, local(offset - (int)base), x64_reg(reg, size)));
     }
@@ -315,6 +338,7 @@ static int assemble_store(struct AsmGen*restrict self, const struct Instructions
     const int size = type_size(ir->types[idx]);
     const uint32_t base = ir->val_idx[idx];
     const int offset = (int)ir->left_idx[idx];
+    const int static_mem = find_static_def(ir, base);
 
     // 32bitの即値はそのまま書き込む。それ以外はraxを壊す前にrcxへ符号拡張で移す
     const int imm = src.kind == XO_Imm && src.imm >= INT32_MIN && src.imm <= INT32_MAX;
@@ -330,6 +354,13 @@ static int assemble_store(struct AsmGen*restrict self, const struct Instructions
         TRY(x64_mov(self, 8, local(-(int)(base & ~IR_INDIRECT)), reg64(RAX)));
         TRY(x64_mov(self, size, operand, x64_mem(RAX, offset)));
         TRY(x64_pop(self, RAX));
+    } else if (static_mem != -1) {
+        const uint64_t target = (uint64_t)ir->left_idx[static_mem] + ir->left_idx[idx];
+        if (target > INT32_MAX) {
+            LOG_ERR("静的領域のオフセットが大きすぎます");
+            return -1;
+        }
+        TRY(x64_mov(self, size, operand, x64_rip_mem((int32_t)target)));
     } else {
         TRY(x64_mov(self, size, operand, local(offset - (int)base)));
     }

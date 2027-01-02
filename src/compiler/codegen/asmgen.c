@@ -105,6 +105,9 @@ int init_asmgen(struct AsmGen* self, enum EmitAsmKind kind) {
     self->fixups = NULL;
     self->fixup_cap = 0;
     self->fixup_len = 0;
+    self->static_fixups = NULL;
+    self->static_fixup_cap = 0;
+    self->static_fixup_len = 0;
 
     self->stack_code_len = 0;
     self->asm_code[0] = '\0';
@@ -122,14 +125,33 @@ void del_asmgen(struct AsmGen* self) {
     free(self->hdr_code);
     free(self->func_label_idx);
     free(self->fixups);
+    free(self->static_fixups);
 
     self->hdr_code = NULL;
     self->func_label_idx = NULL;
     self->fixups = NULL;
+    self->static_fixups = NULL;
     self->asm_code = NULL;
     self->asm_code_len = 0;
     self->asm_code_cap = 0;
     self->stack_code_len = 0;
+}
+
+int push_static_fixup(struct AsmGen* self, struct StaticFixup fixup) {
+    if (self->static_fixup_len == self->static_fixup_cap) {
+        const uint32_t new_cap = self->static_fixup_cap == 0 ? 16 : self->static_fixup_cap * 2;
+        if (new_cap < self->static_fixup_cap) {
+            return -1;
+        }
+        struct StaticFixup* tmp = realloc(self->static_fixups, sizeof(*tmp) * (size_t)new_cap);
+        if (tmp == NULL) {
+            return -1;
+        }
+        self->static_fixups = tmp;
+        self->static_fixup_cap = new_cap;
+    }
+    self->static_fixups[self->static_fixup_len++] = fixup;
+    return 0;
 }
 
 // 関数のidxを追加

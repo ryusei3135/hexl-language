@@ -100,6 +100,8 @@ enum NodeKind: char {
     AsmOperand,
     // `jmp.e a == b` の条件 left=式, right=`enum JmpCc` | JMP_AS_VALUE
     JmpCond,
+    // `a.b().c()` の`c` left=手前のCallExpr, right=メソッドの名前 (str_table)
+    ChainGet,
 };
 
 // 条件ジャンプの種類。順番はx64のオペコードの下位4bitで、`enum X64Cond`と同じ

@@ -13,6 +13,9 @@
 struct Insn {
     uint8_t b[16];
     int len;
+    int has_rip_disp;
+    int rip_disp_pos;
+    int32_t rip_target;
 };
 
 static void put8(struct Insn* in, const uint8_t v) {
@@ -27,7 +30,19 @@ static void put_le(struct Insn* in, uint64_t v, const int bytes) {
 }
 
 static int flush(struct AsmGen *restrict self, const struct Insn *restrict in) {
-    return push_asmcode_to_heap(self, (const char*)in->b, (size_t)in->len);
+    const size_t start = self->asm_code_len;
+    if (start > UINT32_MAX || (size_t)in->len > UINT32_MAX - start ||
+        push_asmcode_to_heap(self, (const char*)in->b, (size_t)in->len) < 0) {
+        return -1;
+    }
+    if (in->has_rip_disp) {
+        return push_static_fixup(self, (struct StaticFixup){
+            .disp_pos = (uint32_t)(start + (size_t)in->rip_disp_pos),
+            .next_pos = (uint32_t)(start + (size_t)in->len),
+            .target_off = (uint32_t)in->rip_target,
+        });
+    }
+    return 0;
 }
 
 static int fits8(const int64_t v) {
@@ -46,6 +61,10 @@ struct X64Opnd x64_mem(const int base, const int32_t disp) {
     return (struct X64Opnd){.kind = XO_Mem, .reg = base, .disp = disp};
 }
 
+struct X64Opnd x64_rip_mem(const int32_t target_off) {
+    return x64_mem(X64_RIP, target_off);
+}
+
 struct X64Opnd x64_imm(const int64_t imm) {
     return (struct X64Opnd){.kind = XO_Imm, .imm = imm};
 }
@@ -59,10 +78,11 @@ static int needs_rex_for_byte(const int reg) {
 // `ext`はModRMのregの欄(レジスタか、オペコードの拡張)
 static void put_modrm(struct Insn *restrict in, const int size, const uint8_t *restrict op, const int op_len,
     const int ext, const int ext_is_reg, const struct X64Opnd rm) {
+    const int is_rip = rm.kind == XO_Mem && rm.reg == X64_RIP;
     uint8_t rex = 0x40;
     if (size == 8) rex |= 8;
     if (ext >= 8) rex |= 4;
-    if (rm.reg >= 8) rex |= 1;
+    if (rm.reg >= 8 && !is_rip) rex |= 1;
     const int byte_rex = size == 1 &&
         ((ext_is_reg && needs_rex_for_byte(ext)) ||
          (rm.kind == XO_Reg && needs_rex_for_byte(rm.reg)));
@@ -74,9 +94,17 @@ static void put_modrm(struct Insn *restrict in, const int size, const uint8_t *r
     }
 
     const int r = (ext & 7) << 3;
-    const int base = rm.reg & 7;
+    const int base = is_rip ? 5 : rm.reg & 7;
     if (rm.kind == XO_Reg) {
         put8(in, (uint8_t)(0xC0 | r | base));
+        return;
+    }
+    if (is_rip) {
+        put8(in, (uint8_t)(r | base));
+        in->has_rip_disp = 1;
+        in->rip_disp_pos = in->len;
+        in->rip_target = rm.disp;
+        put_le(in, 0, 4);
         return;
     }
     // rbp, r13 はオフセット0でも disp8 が必要

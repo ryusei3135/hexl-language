@@ -33,6 +33,7 @@ enum OperandKind search_node_is_val(
 // assemble/emit_asmcode.c
 int stack_offset(const struct Instructions* ir, const NodeIdx mem_idx);
 int find_stack_def(const struct Instructions* ir, const NodeIdx val);
+int find_static_def(const struct Instructions* ir, const NodeIdx val);
 enum InstructionType value_type(const struct Instructions* ir, const NodeIdx val);
 
 // convert_asm.c
@@ -50,6 +51,8 @@ int link_bytecode(struct AsmGen*restrict self, const struct Instructions*restric
 int add_func_idx_info(struct AsmGen* self, const NodeIdx func_idx);
 
 int push_hdr_byte_code(struct AsmGen*restrict, const char*restrict, StrLen len);
+
+int push_static_fixup(struct AsmGen* self, struct StaticFixup fixup);
 
 int push_asmcode_to_heap(struct AsmGen*restrict self, const char*restrict push_code, StrLen len);
 int append_buf_format(const char* format, ...);

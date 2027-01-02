@@ -352,6 +352,12 @@ static void parse_item_body(struct Parser*restrict self, struct Scopes*restrict 
         return;
     }
 
+    // `name:pub:inline:<T>T(..)`
+    if (top && has_def_prefix(self)) {
+        parse_prefixed_def(self, name_idx, 0);
+        return;
+    }
+
     // `name: <T>...` はジェネリックの定義
     if (top && token->kind == TK_LAngleBracket) {
         parse_generic_def(self, name_idx);

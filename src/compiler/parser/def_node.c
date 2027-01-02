@@ -13,6 +13,30 @@ static NodeIdx make_null_param_node(struct Parser* self) {
     return push_nodes(&self->nodes, NullParam, 0, 0);
 }
 
+static int is_word_colon(const struct Parser* self, const char* word);
+
+// 一番左の`inline:`を1つだけ外した型
+static NodeIdx skip_head_inline(const struct Parser* self, const NodeIdx ty) {
+    if (self->nodes.kind[ty] == ModifierTy && self->nodes.right[ty] != UINT32_MAX &&
+        strcmp(str_table_get(self->nodes.right[ty]), "inline") == 0) {
+        return self->nodes.left[ty];
+    }
+    return ty;
+}
+
+// 関数の`inline:`は`name:`のすぐ後ろか`pub:`の次にだけ書ける
+// `ty`の中(型の前の修飾)に`inline:`があればエラー
+static void reject_inner_inline(const struct Parser* self, NodeIdx ty, const NodeIdx name_idx) {
+    for (; self->nodes.kind[ty] == ModifierTy; ty = self->nodes.left[ty]) {
+        if (self->nodes.right[ty] != UINT32_MAX &&
+            strcmp(str_table_get(self->nodes.right[ty]), "inline") == 0) {
+            LOG_ERR("`inline`は`pub`の次に書きます (`name:pub:inline:<T>T(..)`): %s",
+                str_table_get(name_idx));
+            exit(1);
+        }
+    }
+}
+
 // この関数を呼ぶときは必ずidentから始まることが前提
 // 関数の引数の定義を処理する関数
 // 関数が終わるときは、呼び出し元で`{`がcurrent_tknで取得できる
@@ -107,6 +131,11 @@ static NodeIdx parse_modifiers(struct Parser* self, NodeIdx ty) {
             exit(1);
         }
         const NodeIdx name_idx = name->val_idx;
+        if (strcmp(str_table_get(name_idx), "pub") == 0 ||
+            strcmp(str_table_get(name_idx), "inline") == 0) {
+            LOG_ERR("`%s`は後ろに書けません (`name:pub:inline:<T>T(..)`)", str_table_get(name_idx));
+            exit(1);
+        }
         advance_tkn(self);
         advance_tkn(self);
         ty = (NodeIdx)push_nodes(&self->nodes, ModifierTy, ty, name_idx);
@@ -150,6 +179,7 @@ static inline void assemble_func_node(
     const NodeIdx ret_ty_idx
 ) {
     int body;
+    reject_inner_inline(self, skip_head_inline(self, ret_ty_idx), def_name_idx);
     NodeIdx full_ty_idx = parse_modifiers(self, ret_ty_idx);
     if (current_tkn(self) != NULL && is_block_modifier(self)) {
         if (self->nodes.kind[ret_ty_idx] != NullTy) {
@@ -334,6 +364,14 @@ static void parse_struct(struct Parser* self, const NodeIdx struct_name) {
             continue;
         }
 
+        // `name:pub:型(self) {..}`
+        TryNull(current_tkn(self));
+        const int is_pub = is_word_colon(self, "pub");
+        if (is_pub) {
+            advance_tkn(self);
+            advance_tkn(self);
+        }
+
         NodeIdx ty;
         TryNull(current_tkn(self));
         if (GET_TKN_KIND(self) == TK_LParen) {
@@ -343,6 +381,10 @@ static void parse_struct(struct Parser* self, const NodeIdx struct_name) {
         }
         TryNull(current_tkn(self));
         if (GET_TKN_KIND(self) != TK_LParen && GET_TKN_KIND(self) != TK_LBrace) {
+            if (is_pub) {
+                LOG_ERR("フィールドに`pub`は付けられません: %s", str_table_get(name));
+                exit(1);
+            }
             add_struct_field(self, struct_idx, name, ty);
             continue;
         }
@@ -358,7 +400,11 @@ static void parse_struct(struct Parser* self, const NodeIdx struct_name) {
         const int func_name = push_str_table(mangled, (uint32_t)len);
         const NodeIdx params = GET_TKN_KIND(self) == TK_LParen
             ? parse_method_params(self) : make_null_param_node(self);
+        reject_inner_inline(self, skip_head_inline(self, ty), name);
         ty = parse_modifiers(self, ty);
+        if (is_pub) {
+            ty = (NodeIdx)push_nodes(&self->nodes, PubTy, ty, UINT32_MAX);
+        }
         const int body = parse_scope_expr(self, params);
         push_func_nodes(&self->func_nodes, (NodeIdx)func_name, params, (NodeIdx)body, ty);
     }
@@ -398,6 +444,7 @@ void parse_generic_def(struct Parser* self, const NodeIdx name_idx) {
     const NodeIdx ret_ty = GET_TKN_KIND(self) == TK_LParen
         ? (NodeIdx)push_nodes(&self->nodes, NullTy, 0, 0)
         : parse_value_ty_node(self);
+    reject_inner_inline(self, ret_ty, name_idx);
 
     TryNull(current_tkn(self));
     NodeIdx params;
@@ -427,23 +474,94 @@ void parse_generic_def(struct Parser* self, const NodeIdx name_idx) {
     self->func_nodes.generics[self->func_nodes.node_len - 1] = (NodeIdx)list;
 }
 
-// current_tknが構造体の定義の前の`pub`なら進める
-static void skip_struct_pub(struct Parser* self) {
+// current_tknが`word:`なら1
+static int is_word_colon(const struct Parser* self, const char* word) {
     const struct Tkn* t = current_tkn(self);
     const struct Tkn* next = peek_tkn(self);
-    if (t == NULL || next == NULL || t->kind != TK_Ident ||
-        strcmp(str_table_get(t->val_idx), "pub") != 0) {
+    return t != NULL && next != NULL && t->kind == TK_Ident && next->kind == TK_Colon &&
+        strcmp(str_table_get(t->val_idx), word) == 0;
+}
+
+// `name:`の後ろが`pub:` `inline:<` `inline:(`で始まるなら1
+// `inline:型`(ジェネリックでない)は型のノードとして読むので含めない
+int has_def_prefix(const struct Parser* self) {
+    if (is_word_colon(self, "pub")) {
+        return 1;
+    }
+    return is_word_colon(self, "inline") && self->idx + 2 < self->tkns_len &&
+        (self->tkns[self->idx + 2].kind == TK_LAngleBracket ||
+            self->tkns[self->idx + 2].kind == TK_LParen);
+}
+
+// `name:pub:inline:<T>T(..)` の形の定義。`pub`は一番左にだけ書ける
+// 構造体は`name:pub:struct` `name:pub:<T>struct`
+void parse_prefixed_def(struct Parser* self, const NodeIdx name_idx, const int allow_struct) {
+    int is_pub = 0;
+    if (is_word_colon(self, "pub")) {
+        is_pub = 1;
+        advance_tkn(self);
+        advance_tkn(self);
+    }
+    // `inline:`を型より外側に付ける。名前のidxが UINT32_MAX なら`inline`はない
+    NodeIdx inline_idx = UINT32_MAX;
+    if (is_word_colon(self, "inline")) {
+        inline_idx = current_tkn(self)->val_idx;
+        advance_tkn(self);
+        advance_tkn(self);
+    }
+
+    // `pub:inline:inline:` のような2つ目の`inline`
+    if (inline_idx != UINT32_MAX && is_word_colon(self, "inline")) {
+        LOG_ERR("`inline`は1つだけです: %s", str_table_get(name_idx));
+        exit(1);
+    }
+
+    const struct Tkn* t = current_tkn(self);
+    TryNull(t);
+    const struct Tkn* next = peek_tkn(self);
+
+    const int is_struct = (t->kind == TK_LAngleBracket && is_generic_struct(self)) ||
+        (t->kind == TK_Ident && strcmp(str_table_get(t->val_idx), "struct") == 0 &&
+            next != NULL && next->kind == TK_LBrace);
+    if (is_struct) {
+        if (!allow_struct || inline_idx != UINT32_MAX) {
+            LOG_ERR("構造体の定義には使えない修飾です: %s", str_table_get(name_idx));
+            exit(1);
+        }
+        // 構造体はどこからでも`use`できるので、`pub`は読むだけ
+        if (t->kind == TK_Ident) {
+            advance_tkn(self);
+        }
+        parse_struct(self, name_idx);
         return;
     }
-    advance_tkn(self);
-    if (next->kind == TK_LAngleBracket && is_generic_struct(self)) {
-        return;
+
+    const uint32_t funcs_len = self->func_nodes.node_len;
+    if (t->kind == TK_LAngleBracket) {
+        parse_generic_def(self, name_idx);
+    } else if (t->kind == TK_LParen) {
+        make_param_node(self, name_idx, (NodeIdx)push_nodes(&self->nodes, NullTy, 0, 0));
+    } else if (t->kind == TK_Ident || t->kind == TK_LBracket) {
+        const NodeIdx ty_idx = parse_value_ty_node(self);
+        t = current_tkn(self);
+        TryNull(t);
+        if (t->kind == TK_LParen || t->kind == TK_LBrace) {
+            make_param_node(self, name_idx, ty_idx);
+        }
     }
-    if (next->kind == TK_Ident && strcmp(str_table_get(next->val_idx), "struct") == 0 &&
-        peek_tkn(self) != NULL && peek_tkn(self)->kind == TK_LBrace) {
-        return;
+
+    // 関数は本体を読み終わってから追加するので、最後の要素がこの定義
+    if (self->func_nodes.node_len == funcs_len) {
+        LOG_ERR("`pub:` `inline:<..>`は関数の定義にだけ付けられます: %s", str_table_get(name_idx));
+        exit(1);
     }
-    back_tkn(self);
+    NodeIdx* ret_ty = &self->func_nodes.ret_ty_idx[self->func_nodes.node_len - 1];
+    if (inline_idx != UINT32_MAX) {
+        *ret_ty = (NodeIdx)push_nodes(&self->nodes, ModifierTy, *ret_ty, inline_idx);
+    }
+    if (is_pub) {
+        *ret_ty = (NodeIdx)push_nodes(&self->nodes, PubTy, *ret_ty, UINT32_MAX);
+    }
 }
 
 // 呼び出し元では、必ずトークンが TK_Identでなければいけない
@@ -457,9 +575,10 @@ int parse_def_syntax(struct Parser* self, const int def_name_idx) {
     self->idx++;
     TryNull(current_tkn(self));
 
-    // `name:pub struct {..}` `name:pub <T>struct {..}`
-    // 構造体はどこからでも`use`できるので、`pub`は読み飛ばすだけ
-    skip_struct_pub(self);
+    if (has_def_prefix(self)) {
+        parse_prefixed_def(self, def_name_idx, 1);
+        return 0;
+    }
 
     switch (GET_TKN_KIND(self)) {
         case TK_LAngleBracket:

@@ -60,6 +60,7 @@ struct AsOpnd {
     // AO_Sym以外はエンコーダにそのまま渡す
     struct X64Opnd x64;
     char sym[AS_MAX_NAME];
+    int64_t addend;
 };
 
 struct AsSym {
@@ -68,12 +69,20 @@ struct AsSym {
     int defined;
     int global;
     int is_func;
+    int is_bss;
+};
+
+enum AsRelocType {
+    AS_R_X86_64_PC32 = 2,
+    AS_R_X86_64_PLT32 = 4,
 };
 
 // 外部シンボルを参照する`call`/`jmp`の位置
 struct AsReloc {
     uint32_t pos;
     uint32_t sym;
+    enum AsRelocType type;
+    int64_t addend;
 };
 
 struct Assembler {
@@ -87,6 +96,8 @@ struct Assembler {
     struct AsReloc* relocs;
     uint32_t relocs_len, relocs_cap;
     uint32_t text_align;
+    uint32_t bss_size;
+    uint32_t bss_align;
     const char* file;
 };
 
@@ -109,6 +120,9 @@ int as_error(const struct Assembler* as, int line, const char* fmt, ...);
 int as_symbol(struct Assembler* as, const char* name);
 int as_define_label(struct Assembler* as, const char* name, int line);
 int as_push_fixup(struct Assembler* as, struct Fixup fixup);
+int as_push_reloc(struct Assembler* as, struct AsReloc reloc);
+int as_common_symbol(struct Assembler* as, const char* name,
+    uint32_t size, uint32_t alignment, int line);
 // 全部の文を処理した後で、飛び先を埋める
 int as_link(struct Assembler* as);
 

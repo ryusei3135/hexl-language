@@ -17,7 +17,7 @@ int stack_offset(const struct Instructions* ir, const NodeIdx mem_idx) {
             func++;
             // 構造体などの領域の下にスカラー変数を置く
             offset = -(int)ir->val_idx[i];
-        } else if (ir->kinds[i] == IRK_Mem) {
+        } else if (ir->kinds[i] == IRK_Mem && ir->types[i] == IRT_STACK) {
             offset -= resolve_ty_byte(ir->stack_frame[func][ir->left_idx[i]]);
         }
     }
@@ -27,7 +27,18 @@ int stack_offset(const struct Instructions* ir, const NodeIdx mem_idx) {
 // 値 `val` がスタック上の変数なら、その IRK_Mem 命令の位置を返す。違えば -1
 int find_stack_def(const struct Instructions* ir, const NodeIdx val) {
     for (NodeIdx i = 0; i < ir->ir_len; i++) {
-        if (ir->kinds[i] == IRK_Mem && ir->val_idx[i] == val) {
+        if (ir->kinds[i] == IRK_Mem && ir->val_idx[i] == val &&
+            (ir->types[i] == IRT_STACK || ir->types[i] == IRT_STATIC)) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+int find_static_def(const struct Instructions* ir, const NodeIdx val) {
+    for (NodeIdx i = 0; i < ir->ir_len; i++) {
+        if (ir->kinds[i] == IRK_Mem && ir->types[i] == IRT_STATIC &&
+            ir->val_idx[i] == val) {
             return (int)i;
         }
     }
@@ -62,7 +73,11 @@ static char* make_operand(
             LOG_ERR("型のサイズが合いません");
             return NULL;
         }
-        append_buf_format("%d(%%rbp)", stack_offset(ir, mem));
+        if (ir->types[mem] == IRT_STATIC) {
+            append_buf_format(".Lhexl_static+%u(%%rip)", ir->left_idx[mem]);
+        } else {
+            append_buf_format("%d(%%rbp)", stack_offset(ir, mem));
+        }
         return copy_buf_since_saved_len();
     }
     
@@ -328,18 +343,27 @@ int assemble_one_operand_asmcode(const struct Instructions* ir, const NodeIdx id
 }
 
 // IRK_Mem: 元の値(right_idx)をスタックに書き込む
+static int is_imm32(const char* src);
+
 int assemble_stack_var_code(const struct Instructions* ir, const NodeIdx idx) {
+    const int is_static = ir->types[idx] == IRT_STATIC;
+    if (!is_static && ir->types[idx] != IRT_STACK) {
+        LOG_ERR("未対応のメモリ領域です: %d", ir->types[idx]);
+        return -1;
+    }
     const NodeIdx src_val = ir->right_idx[idx];
     const enum InstructionType ty = value_type(ir, src_val);
     const char size_suffix = convert_irtype_to_suffix(ty);
-    const int offset = stack_offset(ir, idx);
+    const int offset = is_static ? 0 : stack_offset(ir, idx);
 
     char* src = make_operand(ir, src_val, ty);
     if (src == NULL) {
         return -1;
     }
 
-    if (find_stack_def(ir, src_val) != -1) {
+    if (find_stack_def(ir, src_val) != -1 ||
+        (is_static && (ty == IRT_I64 || ty == IRT_U64) &&
+            src[0] == '$' && !is_imm32(src))) {
         // メモリ同士の mov はできないので、レジスタを一時的に使う
         const int tmp = bind_reg_to_val_idx(ir->val_idx[idx]);
         if (tmp == -1) {
@@ -348,10 +372,23 @@ int assemble_stack_var_code(const struct Instructions* ir, const NodeIdx idx) {
             return -1;
         }
         const char* reg = get_x64_register_txt(tmp, convert_irtype_to_opsize(ty));
-        append_buf_format(get_x64_mov_fmt(), size_suffix, src, reg);
+        if (is_static && (ty == IRT_I64 || ty == IRT_U64) &&
+            src[0] == '$' && !is_imm32(src)) {
+            append_buf_format("movabsq %s, %s\n", src, reg);
+        } else {
+            append_buf_format(get_x64_mov_fmt(), size_suffix, src, reg);
+        }
         push_space_for_buf();
-        append_buf_format(assign_stack_fmt, size_suffix, reg, offset);
+        if (is_static) {
+            append_buf_format("mov%c %s, .Lhexl_static+%u(%%rip)\n",
+                size_suffix, reg, ir->left_idx[idx]);
+        } else {
+            append_buf_format(assign_stack_fmt, size_suffix, reg, offset);
+        }
         release_reg_by_val_idx(ir->val_idx[idx]);
+    } else if (is_static) {
+        append_buf_format("mov%c %s, .Lhexl_static+%u(%%rip)\n",
+            size_suffix, src, ir->left_idx[idx]);
     } else {
         append_buf_format(assign_stack_fmt, size_suffix, src, offset);
     }
@@ -391,10 +428,19 @@ static int assemble_load(struct AsmGen*restrict self, const struct Instructions*
     const char suffix = convert_irtype_to_suffix(ty);
     const uint32_t base = ir->left_idx[idx];
     const int offset = (int)ir->right_idx[idx];
+    const int static_mem = find_static_def(ir, base);
 
     if (base & IR_INDIRECT) {
         EMIT("movq %d(%%rbp), %%%s", -(int)(base & ~IR_INDIRECT), reg64(reg));
         EMIT("mov%c %d(%%%s), %%%s", suffix, offset, reg64(reg), dst);
+    } else if (static_mem != -1) {
+        const uint64_t target = (uint64_t)ir->left_idx[static_mem] + ir->right_idx[idx];
+        if (target > INT32_MAX) {
+            LOG_ERR("静的領域のオフセットが大きすぎます");
+            return -1;
+        }
+        EMIT("mov%c .Lhexl_static+%u(%%rip), %%%s", suffix,
+            (uint32_t)target, dst);
     } else {
         EMIT("mov%c %d(%%rbp), %%%s", suffix, offset - (int)base, dst);
     }
@@ -469,6 +515,7 @@ static int assemble_store(struct AsmGen*restrict self, const struct Instructions
     const char suffix = convert_irtype_to_suffix(ty);
     const uint32_t base = ir->val_idx[idx];
     const int offset = (int)ir->left_idx[idx];
+    const int static_mem = find_static_def(ir, base);
 
     // 即値はそのまま書き込む。それ以外はraxを壊す前にrcxへ符号拡張で移す
     const int imm = is_imm32(src);
@@ -490,6 +537,19 @@ static int assemble_store(struct AsmGen*restrict self, const struct Instructions
         EMIT("movq %d(%%rbp), %%rax", -(int)(base & ~IR_INDIRECT));
         EMIT("mov%c %s, %d(%%rax)", suffix, operand, offset);
         EMIT("popq %%rax");
+    } else if (static_mem != -1) {
+        const uint64_t target = (uint64_t)ir->left_idx[static_mem] + ir->left_idx[idx];
+        if (target > INT32_MAX) {
+            LOG_ERR("静的領域のオフセットが大きすぎます");
+            return -1;
+        }
+        if (!imm) {
+            EMIT("mov%c %s, .Lhexl_static+%u(%%rip)", suffix, operand,
+                (uint32_t)target);
+        } else {
+            EMIT("mov%c %s, .Lhexl_static+%u(%%rip)", suffix, src,
+                (uint32_t)target);
+        }
     } else {
         EMIT("mov%c %s, %d(%%rbp)", suffix, operand, offset - (int)base);
     }

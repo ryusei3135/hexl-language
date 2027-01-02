@@ -13,6 +13,8 @@ enum X64OpndKind {
     XO_Imm,
 };
 
+#define X64_RIP 16
+
 // レジスタ番号はx64の番号(`x64_register_map`の添字と同じ)
 struct X64Opnd {
     enum X64OpndKind kind;
@@ -61,6 +63,7 @@ enum X64Cond {
 
 struct X64Opnd x64_reg(const int reg, const int size);
 struct X64Opnd x64_mem(const int base, const int32_t disp);
+struct X64Opnd x64_rip_mem(const int32_t target_off);
 struct X64Opnd x64_imm(const int64_t imm);
 
 // 以下の関数は成功なら0、失敗なら-1

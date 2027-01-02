@@ -25,13 +25,13 @@ SSA の `struct Instructions` は使っていない。仮想の値を扱う表�
 - 命令: `mov movabsq movsbq movslq lea push pop add sub imul idiv mul div neg not and or xor cmp test`
   `jmp jcc call ret leave syscall cqo cdq sal shl shr sar setcc movzbl`
 - サイズ: `b l q`
-- オペランド: レジスタ、即値、`disp(%base)`、ジャンプ先のラベル
-- ディレクティブ: `.text .globl .type .p2align .align .balign .section`(`.text` と `.note.GNU-stack` のみ)。
+- オペランド: レジスタ、即値、`disp(%base)`、`sym+disp(%rip)`、ジャンプ先のラベル
+- ディレクティブ: `.text .globl .type .comm .p2align .align .balign .section`(`.text` と `.note.GNU-stack` のみ)。
   `.size .file .ident` は無視する
 
 ## 未対応
 - `.data` などのデータセクション、`.byte` `.quad` `.string`
-- `(%rax,%rbx,4)`、`sym(%rip)`、間接ジャンプ
+- `(%rax,%rbx,4)`、間接ジャンプ
 - 16bit、`movzbl`以外の`movz*`、`cmov`
 - 式、文字定数、数字ラベル(`1:` / `1f`)
 

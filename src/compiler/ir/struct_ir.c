@@ -249,6 +249,8 @@ struct Callee {
     uint32_t func_idx;
     int instance;
     int self_def;
+    // `ret`がなく`self`を返すメソッドなら1。チェーンは同じオブジェクトに続ける
+    int returns_self;
 };
 
 struct InlineCtx* inline_ctx = NULL;
@@ -273,6 +275,40 @@ static void read_signature(struct IR*restrict self, struct Callee*restrict c, co
     c->has_self = c->params_len > 0 && n->kind[c->param_tys[0]] == NullTy;
     c->ret_struct = resolve_struct_ty(self, c->ret_ty_idx);
     self->instance = caller;
+}
+
+// 本体に`ret`があれば1。型の呼び出しの`{}`の中も調べる
+static int has_ret(const struct IR* self, const NodeIdx scope) {
+    const struct Nodes* n = self->nodes;
+    if (n->kind[scope] != ScopeNode) {
+        return 0;
+    }
+    for (NodeIdx i = n->left[scope]; i < n->left[scope] + n->right[scope]; i++) {
+        const NodeIdx stmt = self->scopes->idxs[i];
+        if (n->kind[stmt] == DefAllVar && n->kind[n->right[n->left[stmt]]] == RetTy) {
+            return 1;
+        }
+        if (n->kind[stmt] == ParamBranch &&
+            (has_ret(self, n->left[stmt]) || has_ret(self, n->right[stmt]))) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// `self`の中身を`dest`にコピーする
+static void copy_struct(struct IR* self, const int def, const uint32_t src, const uint32_t dest) {
+    const struct StructField* fields = self->struct_def_node->fields[def];
+    for (uint32_t f = 0; f < self->struct_def_node->field_len[def]; f++) {
+        const enum InstructionType ty = scalar_ty(self, fields[f].ty_idx);
+        emit(self, IRK_Store, ty, dest, fields[f].offset, load(self, ty, src, fields[f].offset));
+    }
+}
+
+// 戻り値が自分の構造体のメソッドが`ret`せずに終わるときは`self`を返す
+// `gen_params`の直後は、変数の0番目が`self`
+void gen_self_return(struct IR* self, const uint32_t self_base) {
+    copy_struct(self, self->ret_struct, self_base, self->sret_slot | IR_INDIRECT);
 }
 
 // `expected`は戻り値を受け取る構造体(なければ -1)。`Data::new()`の型引数の推論に使う
@@ -311,7 +347,15 @@ static struct Callee find_callee(struct IR* self, const NodeIdx call_idx, const 
     // `Struct::func()` はselfなし、`var.method()` はselfあり
     const int is_path = n->kind[member] == PathGet;
     int def = -1;
-    if (is_path) {
+    if (n->kind[member] == ChainGet) {
+        // 型だけを調べる。手前の呼び出しの命令は`gen_call_ir`で出す
+        const struct Callee prev = find_callee(self, obj, -1);
+        def = prev.ret_struct;
+        if (def < 0) {
+            FAIL("構造体を返さないので`.%s()`をつなげられません: %s", method, str_table_get(prev.name_idx));
+        }
+        c.self_def = def;
+    } else if (is_path) {
         def = find_struct(self->struct_def_node, obj);
         if (def < 0) {
             FAIL("structではありません: %s", str_table_get(obj));
@@ -369,6 +413,8 @@ static struct Callee find_callee(struct IR* self, const NodeIdx call_idx, const 
         if (!c.has_self && !is_path) {
             FAIL("%s は`%s::%s()`で呼んでください", name, struct_name(self, template_idx), method);
         }
+        c.returns_self = c.has_self && c.ret_struct == c.self_def &&
+            !has_ret(self, self->func_nodes->body_start[i]);
         return c;
     }
     FAIL("メソッドがありません: %s", name);
@@ -423,6 +469,11 @@ static NodeIdx gen_inline_call(struct IR*restrict self, const struct Callee*rest
     }
 
     inline_ctx = ctx.parent;
+    // `ret`がなく`self`を返すメソッド
+    if (!ctx.returned && c->has_self && c->ret_struct >= 0 && c->ret_struct == c->self_def) {
+        copy_struct(self, c->ret_struct, c->self_base, dest);
+        ctx.returned = 1;
+    }
     self->var_table = caller_vars;
     label_scope = caller_label_scope;
     self->instance = caller_instance;
@@ -437,8 +488,10 @@ static NodeIdx gen_inline_call(struct IR*restrict self, const struct Callee*rest
 
 static NodeIdx number(struct IR* self, const enum InstructionType ty, const char* text);
 
-// `dest`は構造体を返すときの書き込み先。戻り値がスカラーならその値を返す
-static NodeIdx gen_call_ir(struct IR*restrict self, const NodeIdx call_idx, const struct Callee*restrict c, const uint32_t dest) {
+static uint32_t gen_receiver(struct IR* self, const NodeIdx call_idx);
+
+// `c->self_base`が決まっている呼び出しの命令を出す
+static NodeIdx gen_call_resolved(struct IR*restrict self, const NodeIdx call_idx, const struct Callee*restrict c, const uint32_t dest) {
     const struct Nodes* n = self->nodes;
     const NodeIdx list = n->right[call_idx];
     const int first = c->has_self ? 1 : 0;
@@ -495,6 +548,40 @@ static NodeIdx gen_call_ir(struct IR*restrict self, const NodeIdx call_idx, cons
     }
     emit(self, IRK_Call, ty, result, c->name_idx, (NodeIdx)total);
     return result;
+}
+
+// `dest`は構造体を返すときの書き込み先。戻り値がスカラーならその値を返す
+static NodeIdx gen_call_ir(struct IR*restrict self, const NodeIdx call_idx, const struct Callee*restrict c, const uint32_t dest) {
+    const NodeIdx member = self->nodes->left[call_idx];
+    if (self->nodes->kind[member] != ChainGet) {
+        return gen_call_resolved(self, call_idx, c, dest);
+    }
+    // チェーンは引数より先に手前の呼び出しを実行して、その戻り値を`self`にする
+    struct Callee chained = *c;
+    chained.self_base = gen_receiver(self, self->nodes->left[member]);
+    return gen_call_resolved(self, call_idx, &chained, dest);
+}
+
+// チェーンの手前の呼び出しを実行して、次の`self`になるオブジェクトを返す
+static uint32_t gen_receiver(struct IR* self, const NodeIdx call_idx) {
+    const NodeIdx member = self->nodes->left[call_idx];
+    struct Callee c = find_callee(self, call_idx, -1);
+    if (!c.returns_self) {
+        const uint32_t dest = alloc_object(self, self->struct_def_node->size[c.ret_struct]);
+        gen_call_ir(self, call_idx, &c, dest);
+        return dest;
+    }
+    // `self`を返すメソッドは、コピーではなく呼び出した側のオブジェクトを続けて使う
+    if (self->nodes->kind[member] == ChainGet) {
+        c.self_base = gen_receiver(self, self->nodes->left[member]);
+        // 手前は実行済みなので、変数から呼んだのと同じ形にする
+        const uint32_t unused = alloc_object(self, self->struct_def_node->size[c.ret_struct]);
+        gen_call_resolved(self, call_idx, &c, unused);
+        return c.self_base;
+    }
+    const uint32_t unused = alloc_object(self, self->struct_def_node->size[c.ret_struct]);
+    gen_call_ir(self, call_idx, &c, unused);
+    return c.self_base;
 }
 
 int gen_value_call(struct IR*restrict self, const NodeIdx ty_idx, const NodeIdx node_idx, NodeIdx*restrict out_value) {

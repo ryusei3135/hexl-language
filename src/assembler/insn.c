@@ -290,8 +290,27 @@ int as_instruction(struct Assembler* as, const char* mnemonic,
     if (!operand_count_ok(m.form, opnds_len)) {
         return as_error(as, line, "オペランドの数が違います: %s", mnemonic);
     }
+    const uint32_t static_fixup_start = as->gen.static_fixup_len;
     if (encode(as, &m, size, opnds, opnds_len, line) == -1) {
         return as_error(as, line, "エンコードできません: %s", mnemonic);
+    }
+    for (int i = 0; i < opnds_len; i++) {
+        if (opnds[i].kind != AO_Mem || opnds[i].x64.reg != X64_RIP) {
+            continue;
+        }
+        const int sym = as_symbol(as, opnds[i].sym);
+        if (sym < 0 || as->gen.static_fixup_len != static_fixup_start + 1) {
+            return -1;
+        }
+        const struct StaticFixup* fixup = &as->gen.static_fixups[static_fixup_start];
+        if (as_push_reloc(as, (struct AsReloc){
+                .pos = fixup->disp_pos,
+                .sym = (uint32_t)sym,
+                .type = AS_R_X86_64_PC32,
+                .addend = opnds[i].addend - 4}) < 0) {
+            return -1;
+        }
+        as->gen.static_fixup_len = static_fixup_start;
     }
     return 0;
 }

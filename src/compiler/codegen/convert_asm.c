@@ -261,47 +261,113 @@ static inline int record_func_and_label(
 }
 
 // ELFヘッダとプログラムヘッダを作成
-static int make_elf_headers(struct AsmGen* self) {
+static int make_elf_headers(struct AsmGen* self, const int has_static_data) {
     const struct Elf64_Ehdr ehdr = gen_elf_header();
     if (push_hdr_byte_code(self, make_ehdr_bytecode(&ehdr), sizeof(ehdr)) != 0) {
         return -1;
     }
-    const struct Elf64_Phdr phdr = gen_elf_phdr(sizeof(ehdr) + sizeof(struct Elf64_Phdr) + self->asm_code_len);
+    struct Elf64_Phdr phdr = gen_elf_phdr(sizeof(ehdr) + sizeof(struct Elf64_Phdr) + self->asm_code_len);
+    if (has_static_data) {
+        phdr.p_flags |= 2;
+    }
     return push_hdr_byte_code(self, make_phdr_bytecode(&phdr), sizeof(phdr)) != 0 ? -1 : 0;
+}
+
+static int append_static_data(
+    struct AsmGen* self,
+    const uint32_t static_sizes
+) {
+    if (static_sizes == 0) {
+        return self->static_fixup_len == 0 ? 0 : -1;
+    }
+    if (self->asm_code_len > UINT32_MAX - 7u) {
+        LOG_ERR("コードが大きすぎます");
+        return -1;
+    }
+
+    static const char zeros[256] = {0};
+    while (self->asm_code_len % 8 != 0) {
+        if (push_asmcode_to_heap(self, zeros, 1) < 0) {
+            return -1;
+        }
+    }
+    const uint32_t data_start = (uint32_t)self->asm_code_len;
+    if (static_sizes > UINT32_MAX - data_start) {
+        LOG_ERR("実行イメージが大きすぎます");
+        return -1;
+    }
+
+    for (uint32_t i = 0; i < self->static_fixup_len; i++) {
+        const struct StaticFixup* fixup = &self->static_fixups[i];
+        if (fixup->target_off >= static_sizes ||
+            fixup->disp_pos > self->asm_code_len ||
+            sizeof(int32_t) > self->asm_code_len - fixup->disp_pos ||
+            fixup->next_pos > self->asm_code_len) {
+            LOG_ERR("静的領域参照のIRが不正です");
+            return -1;
+        }
+        const int64_t disp = (int64_t)data_start + fixup->target_off - fixup->next_pos;
+        if (disp < INT32_MIN || disp > INT32_MAX) {
+            LOG_ERR("静的領域への相対オフセットが大きすぎます");
+            return -1;
+        }
+        const uint32_t encoded = (uint32_t)(int32_t)disp;
+        for (unsigned byte = 0; byte < sizeof(encoded); byte++) {
+            self->asm_code[fixup->disp_pos + byte] = (char)(encoded >> (byte * 8));
+        }
+    }
+
+    uint32_t remaining = static_sizes;
+    while (remaining > 0) {
+        const size_t chunk = remaining < sizeof(zeros) ? remaining : sizeof(zeros);
+        if (push_asmcode_to_heap(self, zeros, chunk) < 0) {
+            return -1;
+        }
+        remaining -= (uint32_t)chunk;
+    }
+    return 0;
 }
 
 int convert_ssa_to_asmcode(
     struct AsmGen *restrict self,
-    const struct Instructions *restrict ir,
+    const struct IR *restrict ir,
     const enum EmitCodeKind emit_kind
 ) {
+    const struct Instructions* ssa = &ir->ssa;
     init_reg_allocator(16);
     reserve_fixed_regs();
+
+    if (emit_kind == EK_AsmCode && ir->static_sizes != 0) {
+        if (append_buf_format(".comm .Lhexl_static, %u, 8\n", ir->static_sizes) < 0 ||
+            push_asmcode_to_stack(self) < 0) {
+            return -1;
+        }
+    }
 
     // エントリポイントはコードの先頭
     if (emit_kind == EK_ByteCodeElfX64 && assemble_start_bytecode(self) == -1) {
         return -1;
     }
 
-    for (uint32_t i = 0; i < ir->ir_len; i++) {
-        diag_set(ir->spans[i]);
+    for (uint32_t i = 0; i < ssa->ir_len; i++) {
+        diag_set(ssa->spans[i]);
         // ラベル以外の機械語はまとめて処理する
-        if (emit_kind == EK_ByteCodeElfX64 && ir->kinds[i] != IRK_Label) {
-            if (assemble_bytecode(self, ir, i) == -1)
+        if (emit_kind == EK_ByteCodeElfX64 && ssa->kinds[i] != IRK_Label) {
+            if (assemble_bytecode(self, ssa, i) == -1)
                 return -1;
             continue;
         }
-        switch (ir->kinds[i]) {
+        switch (ssa->kinds[i]) {
             case IRK_Label:
                 // ラベルの情報を登録
-                if (record_func_and_label(self, ir, i, emit_kind) == -1)
+                if (record_func_and_label(self, ssa, i, emit_kind) == -1)
                     return -1;
                 break;
             case IRK_Add:
             case IRK_Sub:
             case IRK_Mul:
                 push_space_for_buf();
-                if (assemble_calcul_asmcode(ir, i) == -1)
+                if (assemble_calcul_asmcode(ssa, i) == -1)
                     return -1;
                 push_asmcode_to_stack(self);
                 break;
@@ -315,20 +381,20 @@ int convert_ssa_to_asmcode(
             case IRK_Le:
             case IRK_Ge:
             case IRK_Ne:
-                if (assemble_operator_asmcode(self, ir, i) == -1)
+                if (assemble_operator_asmcode(self, ssa, i) == -1)
                     return -1;
                 break;
             case IRK_CmpFlags:
             case IRK_AddFlags:
             case IRK_MulFlags:
-                if (assemble_flags_asmcode(self, ir, i) == -1)
+                if (assemble_flags_asmcode(self, ssa, i) == -1)
                     return -1;
                 break;
             case IRK_Jcc:
             case IRK_Jmp:
             case IRK_JmpIf:
                 push_space_for_buf();
-                if (assemble_jmp_code(ir, i) == -1)
+                if (assemble_jmp_code(ssa, i) == -1)
                     return -1;
                 push_asmcode_to_stack(self);
                 break;
@@ -336,7 +402,7 @@ int convert_ssa_to_asmcode(
             case IRK_AsmOperand:
             case IRK_AsmEnd:
             case IRK_Asm:
-                if (assemble_inline_asm_code(self, ir, i) == -1)
+                if (assemble_inline_asm_code(self, ssa, i) == -1)
                     return -1;
                 break;
             case IRK_Mov:
@@ -344,7 +410,7 @@ int convert_ssa_to_asmcode(
                 break;
             case IRK_Ret:
                 push_space_for_buf();
-                if (assemble_one_operand_asmcode(ir, i) == -1)
+                if (assemble_one_operand_asmcode(ssa, i) == -1)
                     return -1;
                 push_asmcode_to_stack(self);
                 break;
@@ -358,13 +424,13 @@ int convert_ssa_to_asmcode(
             case IRK_ArgAddr:
             case IRK_Call:
             case IRK_END_FUNC:
-                if (assemble_struct_code(self, ir, i) == -1)
+                if (assemble_struct_code(self, ssa, i) == -1)
                     return -1;
                 break;
             case IRK_Mem:
-                if (ir->types[i] == IRT_STACK) {
+                if (ssa->types[i] == IRT_STACK || ssa->types[i] == IRT_STATIC) {
                     push_space_for_buf();
-                    if (assemble_stack_var_code(ir, i) == -1)
+                    if (assemble_stack_var_code(ssa, i) == -1)
                         return -1;
                     push_asmcode_to_stack(self);
                 } else {
@@ -372,16 +438,16 @@ int convert_ssa_to_asmcode(
                 }
                 break;
             default:
-                LOG_ERR("mada %d", ir->kinds[i]);
+                LOG_ERR("mada %d", ssa->kinds[i]);
         }
     }
 
     diag_set((struct Span){0});
     if (emit_kind == EK_ByteCodeElfX64) {
-        if (link_bytecode(self, ir) == -1) {
+        if (append_static_data(self, ir->static_sizes) < 0 || link_bytecode(self, ssa) == -1) {
             return -1;
         }
-        return make_elf_headers(self);
+        return make_elf_headers(self, ir->static_sizes != 0);
     }
 
     push_asmcode_to_heap(self, self->stack_asmcode, self->stack_code_len);

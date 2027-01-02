@@ -449,6 +449,8 @@ static int method_owner(const struct IR* self, const uint32_t func_idx) {
 }
 
 // 関数を1つ生成する。`symbol_idx`はラベルにする名前
+static int method_owner(const struct IR* self, const uint32_t func_idx);
+
 static int gen_func(struct IR* self, const uint32_t i, const NodeIdx symbol_idx) {
     // 新しいスタックフレームを作成
     if (make_new_stack_frame(&self->ssa) == -1) {
@@ -476,8 +478,20 @@ static int gen_func(struct IR* self, const uint32_t i, const NodeIdx symbol_idx)
         return -1;
     }
 
+    // 戻り値が自分の構造体のメソッドは、`ret`せずに終わると`self`を返す
+    uint32_t self_base = UINT32_MAX;
+    if (method_owner(self, i) >= 0 && self->ret_struct >= 0 && self->var_table->len > 0 &&
+        self->var_table->var_struct[0] == self->ret_struct &&
+        (self->var_table->var_def_idx[0] & IR_INDIRECT)) {
+        self_base = self->var_table->var_def_idx[0];
+    }
+
     if (gen_scope_expr(self, self->func_nodes->body_start[i], result) < 0) {
         return -1;
+    }
+
+    if (self_base != UINT32_MAX && self->ssa.kinds[self->ssa.ir_len - 1] != IRK_END_FUNC) {
+        gen_self_return(self, self_base);
     }
 
     if (check_jmps(self, label_idx) < 0) {
@@ -509,16 +523,8 @@ int gen_ssa_ir(struct IR* self) {
         if (self->func_nodes->generics[i] != UINT32_MAX) {
             continue;
         }
+        // inline関数は呼び出し位置に展開するので、`pub`でもシンボルは出さない
         if (is_inline_ty(self->nodes, self->func_nodes->ret_ty_idx[i], NULL)) {
-            NodeIdx t = self->func_nodes->ret_ty_idx[i];
-            while (self->nodes->kind[t] == ModifierTy) {
-                t = self->nodes->left[t];
-            }
-            if (self->nodes->kind[t] == PubTy) {
-                LOG_ERR("`pub`と`inline`は同時に使えません: %s",
-                    str_table_get(self->func_nodes->func_name_idx[i]));
-                return -1;
-            }
             continue;
         }
         const int owner = method_owner(self, i);

@@ -99,7 +99,7 @@ static int run(const struct Program* program, const enum EmitCodeKind emit_kind)
     }
     // `.globl`はアセンブリコードにだけ必要
     if ((emit_kind == EK_AsmCode && convert_global_def_asmcode(&asmgen, &ir.ssa) == -1) ||
-        convert_ssa_to_asmcode(&asmgen, &ir.ssa, emit_kind) == -1 ||
+        convert_ssa_to_asmcode(&asmgen, &ir, emit_kind) == -1 ||
         write_asm_code(&asmgen, emit_kind) != 0) {
         del_asmgen(&asmgen);
         del_str_table();
@@ -174,7 +174,7 @@ static int emit_unit(struct Unit* unit, const int has_start) {
     }
     int r = convert_global_def_asmcode(&gen, &unit->ir.ssa);
     if (r == 0) {
-        r = convert_ssa_to_asmcode(&gen, &unit->ir.ssa, EK_AsmCode);
+        r = convert_ssa_to_asmcode(&gen, &unit->ir, EK_AsmCode);
     }
     if (r == 0 && has_start) {
         r = push_asmcode_to_heap(&gen, start_stub, sizeof(start_stub) - 1);

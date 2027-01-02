@@ -49,6 +49,8 @@ int gen_cond_jmp(struct IR* self, const NodeIdx cond_idx, const uint32_t id, con
 // 構造体に関する文なら処理して1、違えば0、エラーは負
 int gen_struct_def(struct IR* self, const NodeIdx def_var_idx, const NodeIdx value_idx);
 int gen_params(struct IR* self, const uint32_t func_idx, const NodeIdx ret_ty_idx);
+// `self`を戻り値の書き込み先にコピーする
+void gen_self_return(struct IR* self, const uint32_t self_base);
 
 // gen_ir.c
 // 型が`inline:`なら1。`inner`がNULLでなければ`inline:`を外した型を入れる

@@ -39,6 +39,12 @@ struct Fixup {
     uint32_t id;
 };
 
+struct StaticFixup {
+    uint32_t disp_pos;
+    uint32_t next_pos;
+    uint32_t target_off;
+};
+
 struct AsmGen {
     enum EmitAsmKind emit_kind;
     char* asm_code;
@@ -60,8 +66,12 @@ struct AsmGen {
     struct Fixup* fixups;
     uint32_t fixup_cap;
     uint32_t fixup_len;
+    struct StaticFixup* static_fixups;
+    uint32_t static_fixup_cap;
+    uint32_t static_fixup_len;
 };
 
+struct IR;
 
 enum OpSize {
     DB = 0,
@@ -92,4 +102,4 @@ void del_asmgen(struct AsmGen* asmgen);
 
 // convert_asm.c
 int convert_global_def_asmcode(struct AsmGen*restrict self, const struct Instructions*restrict ir);
-int convert_ssa_to_asmcode(struct AsmGen*restrict self,const struct Instructions*restrict ir, const enum EmitCodeKind);
+int convert_ssa_to_asmcode(struct AsmGen*restrict self, const struct IR*restrict ir, const enum EmitCodeKind);

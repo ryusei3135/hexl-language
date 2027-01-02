@@ -20,7 +20,7 @@ int inject_static_alloc(
     }
 
     const int size = resolve_ty_byte(s);
-    if (size < 0 || self->static_sizes > UINT32_MAX - (uint32_t)size) {
+    if (size < 0 || self->static_sizes > (uint32_t)INT32_MAX - (uint32_t)size) {
         return -1;
     }
 

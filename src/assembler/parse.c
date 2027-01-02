@@ -131,8 +131,31 @@ static int read_operand(struct Cursor* c, struct AsOpnd* out) {
             }
             c->pos++;
         }
-        if (peek_is(c, AT_LParen) || peek_is(c, AT_Plus) || peek_is(c, AT_Minus)) {
-            return ERR(c, "シンボルを使ったメモリ参照は未対応です");
+        if (accept(c, AT_Plus)) {
+            if (read_int(c, &out->addend) == -1 || out->addend < 0) {
+                return ERR(c, "シンボルオフセットが不正です");
+            }
+        } else if (accept(c, AT_Minus)) {
+            int64_t magnitude;
+            if (read_int(c, &magnitude) == -1 || magnitude < 0 || magnitude == INT64_MIN) {
+                return ERR(c, "シンボルオフセットが不正です");
+            }
+            out->addend = -magnitude;
+        }
+        if (accept(c, AT_LParen)) {
+            if (!accept(c, AT_Percent) || !peek_is(c, AT_Ident) || strcmp(text(c), "rip") != 0) {
+                return ERR(c, "シンボル参照では`(%rip)`だけ対応しています");
+            }
+            c->pos++;
+            if (!accept(c, AT_RParen) || out->addend < INT32_MIN || out->addend > INT32_MAX) {
+                return ERR(c, "シンボルオフセットが不正です");
+            }
+            out->kind = AO_Mem;
+            out->x64 = x64_rip_mem(0);
+            return 0;
+        }
+        if (out->addend != 0) {
+            return ERR(c, "シンボルだけのオフセットは未対応です");
         }
         return 0;
     }
@@ -210,6 +233,20 @@ static int directive(struct Cursor* c, const char* name) {
             c->as->syms[sym].global = 1;
         } while (accept(c, AT_Comma));
         return c->pos == c->st->len ? 0 : ERR(c, "余分な引数があります");
+    }
+    if (strcmp(name, ".comm") == 0) {
+        int64_t size, alignment = 1;
+        if (!read_name(c, arg) || !accept(c, AT_Comma) || read_int(c, &size) == -1) {
+            return ERR(c, "`.comm 名前, サイズ[, アライメント]`が必要です");
+        }
+        if (accept(c, AT_Comma) && read_int(c, &alignment) == -1) {
+            return -1;
+        }
+        if (c->pos != c->st->len || size <= 0 || size > UINT32_MAX ||
+            alignment <= 0 || alignment > UINT32_MAX) {
+            return ERR(c, "`.comm`の引数が不正です");
+        }
+        return as_common_symbol(c->as, arg, (uint32_t)size, (uint32_t)alignment, c->st->line);
     }
     if (strcmp(name, ".type") == 0) {
         if (!read_name(c, arg) || !accept(c, AT_Comma) || !accept(c, AT_At) || !peek_is(c, AT_Ident)) {

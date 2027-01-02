@@ -15,13 +15,13 @@
 #define SHT_SYMTAB 2
 #define SHT_STRTAB 3
 #define SHT_RELA 4
+#define SHT_NOBITS 8
+#define SHF_WRITE 1
 #define SHF_ALLOC 2
 #define SHF_EXECINSTR 4
 #define SHF_INFO_LINK 0x40
 #define STB_GLOBAL 1
 #define STT_FUNC 2
-#define R_X86_64_PLT32 4
-
 struct Sym {
     Elf64_Word st_name;
     unsigned char st_info;
@@ -37,7 +37,7 @@ struct Rela {
     Elf64_Sxword r_addend;
 };
 
-enum { SEC_Null, SEC_Text, SEC_Rela, SEC_Symtab, SEC_Strtab, SEC_Note, SEC_Shstrtab, SEC_Len };
+enum { SEC_Null, SEC_Text, SEC_Rela, SEC_Symtab, SEC_Strtab, SEC_Note, SEC_Bss, SEC_Shstrtab, SEC_Len };
 
 // ファイルに書いた位置を数えながら、`align`にそろえて書く
 static int put(FILE* fp, const void* data, const size_t size, const size_t align,
@@ -51,9 +51,27 @@ static int put(FILE* fp, const void* data, const size_t size, const size_t align
     return size == 0 || fwrite(data, 1, size, fp) == size ? 0 : -1;
 }
 
+static int put_bss(FILE* fp, const uint32_t size, const uint32_t align,
+    struct Elf64_Shdr* sh) {
+    const long pos = ftell(fp);
+    if (pos < 0) {
+        return -1;
+    }
+    const size_t pad = ((size_t)align - (size_t)pos % align) % align;
+    for (size_t i = 0; i < pad; i++) {
+        if (fputc(0, fp) == EOF) {
+            return -1;
+        }
+    }
+    sh->sh_offset = (Elf64_Off)ftell(fp);
+    sh->sh_size = size;
+    sh->sh_addralign = align;
+    return 0;
+}
+
 // `.L`で始まるラベルはシンボルに含めない
 static int is_listed(const struct AsSym* s) {
-    return s->global || !s->defined || strncmp(s->name, ".L", 2) != 0;
+    return s->global || !s->defined || s->is_bss || strncmp(s->name, ".L", 2) != 0;
 }
 
 static int is_global(const struct AsSym* s) {
@@ -63,8 +81,8 @@ static int is_global(const struct AsSym* s) {
 
 int as_write_object(const struct Assembler* as, const char* path) {
     static const char shstrtab[] =
-        "\0.text\0.rela.text\0.symtab\0.strtab\0.note.GNU-stack\0.shstrtab";
-    static const Elf64_Word names[SEC_Len] = {0, 1, 7, 18, 26, 34, 50};
+        "\0.text\0.rela.text\0.symtab\0.strtab\0.note.GNU-stack\0.bss\0.shstrtab";
+    static const Elf64_Word names[SEC_Len] = {0, 1, 7, 18, 26, 34, 50, 55};
 
     size_t str_len = 1;
     for (uint32_t i = 0; i < as->syms_len; i++) {
@@ -94,7 +112,7 @@ int as_write_object(const struct Assembler* as, const char* path) {
             syms[sym_len] = (struct Sym){
                 .st_name = (Elf64_Word)str_pos,
                 .st_info = (unsigned char)((global ? STB_GLOBAL << 4 : 0) | (s->is_func ? STT_FUNC : 0)),
-                .st_shndx = s->defined ? SEC_Text : 0,
+                .st_shndx = s->defined ? (s->is_bss ? SEC_Bss : SEC_Text) : 0,
                 .st_value = s->defined ? s->off : 0,
             };
             strcpy(strtab + str_pos, s->name);
@@ -108,9 +126,8 @@ int as_write_object(const struct Assembler* as, const char* path) {
     for (uint32_t i = 0; i < as->relocs_len; i++) {
         relas[i] = (struct Rela){
             .r_offset = as->relocs[i].pos,
-            .r_info = ((Elf64_Xword)index[as->relocs[i].sym] << 32) | R_X86_64_PLT32,
-            // 相対位置は次の命令の先頭から数える
-            .r_addend = -4,
+            .r_info = ((Elf64_Xword)index[as->relocs[i].sym] << 32) | as->relocs[i].type,
+            .r_addend = as->relocs[i].addend,
         };
     }
 
@@ -146,6 +163,8 @@ int as_write_object(const struct Assembler* as, const char* path) {
     sh[SEC_Symtab].sh_entsize = sizeof(struct Sym);
     sh[SEC_Strtab].sh_type = SHT_STRTAB;
     sh[SEC_Note].sh_type = SHT_PROGBITS;
+    sh[SEC_Bss].sh_type = SHT_NOBITS;
+    sh[SEC_Bss].sh_flags = SHF_WRITE | SHF_ALLOC;
     sh[SEC_Shstrtab].sh_type = SHT_STRTAB;
 
     // ヘッダはセクションの位置が決まってから書き直す
@@ -155,6 +174,7 @@ int as_write_object(const struct Assembler* as, const char* path) {
         put(fp, syms, sizeof(*syms) * sym_len, 8, &sh[SEC_Symtab]) == -1 ||
         put(fp, strtab, str_pos, 1, &sh[SEC_Strtab]) == -1 ||
         put(fp, NULL, 0, 1, &sh[SEC_Note]) == -1 ||
+        put_bss(fp, as->bss_size, as->bss_align, &sh[SEC_Bss]) == -1 ||
         put(fp, shstrtab, sizeof(shstrtab), 1, &sh[SEC_Shstrtab]) == -1) {
         goto write_error;
     }

@@ -153,12 +153,13 @@ int parse_chain_member(struct Parser* self, const NodeIdx owner, const NodeIdx n
         return 1;
     }
 
-    // `inline:(..)` `inline:pub(..)` `inline:S::end` `inline:pub S::end`。`inline:int`は普通のメソッド
-    if (!is_word(tkn_at(self, 0), "inline") || !kind_at(self, 1, TK_Colon)) {
+    // `inline:(..)` `pub:inline:(..)` `inline:S::end` `pub:inline:S::end`。`inline:int`は普通のメソッド
+    // 連結のメンバーは呼び出し位置に展開するだけなので、`pub`は読み飛ばす
+    const size_t pub_len = is_word(tkn_at(self, 0), "pub") && kind_at(self, 1, TK_Colon) ? 2 : 0;
+    if (!is_word(tkn_at(self, pub_len), "inline") || !kind_at(self, pub_len + 1, TK_Colon)) {
         return 0;
     }
-    // 連結のメンバーは呼び出し位置に展開するだけなので、`pub`は読み飛ばす
-    const size_t head = is_word(tkn_at(self, 2), "pub") ? 3 : 2;
+    const size_t head = pub_len + 2;
     if (!(kind_at(self, head, TK_LParen) || kind_at(self, head + 1, TK_ColonColon))) {
         return 0;
     }
